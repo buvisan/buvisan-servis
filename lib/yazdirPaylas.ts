@@ -104,6 +104,24 @@ export async function pdfIndir(
       );
     }
 
+    // ⭐ RASTER ÖNCESİ vertical-align GÜVENCESİ (yüksek kalite):
+    //    html2canvas tablo hücrelerinde `vertical-align`ı uygulamıyor (metni
+    //    hücre tepesine yapıştırıyor). Şablon artık sabit satır yüksekliği +
+    //    .hucre-ic padding-top kullanıyor; yine de iframe'de (eski build'den
+    //    cache'lenmiş HTML dahil) miras kalan bir değer kalmasın diye TÜM
+    //    td/th'lere `top` AÇIKÇA yazılır. Dönüşüm html2canvas'tan ÖNCE.
+    if (yuksekKalite) {
+      try {
+        const idoc = iframe.contentDocument;
+        if (idoc) {
+          const hucreler = idoc.querySelectorAll("td, th");
+          for (let i = 0; i < hucreler.length; i++) {
+            (hucreler[i] as HTMLElement).style.verticalAlign = "top";
+          }
+        }
+      } catch { /* yoksay */ }
+    }
+
     // html2canvas icin gorunur yap
     iframe.style.left = "0";
     iframe.style.top = "0";

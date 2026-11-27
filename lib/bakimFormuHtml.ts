@@ -17,12 +17,22 @@
 //    8) İmzalar : KONTROLLERİ YAPAN · FİRMA GÖREVLİSİ (AD/SOYAD + İMZA)
 //                 imza dataURL ise <img> (max 52px), yoksa kesikli boş satır
 //    9) Alt     : sarı iletişim kutusu (4 satır, servis@buvisan.com)
+//                 + sağ altta 7px `SÜRÜM: 2026-11-27-V4` damgası
+//                 (hangi build'in ürettiği PDF'ten anlaşılsın)
 //
 //  ⚠️ Bu formda HİÇ TUTAR / ÜCRET gösterilmez (para kolonu yok).
 //  ⚠️ Saf HTML + CSS — Tailwind YOK; html2canvas + jsPDF ile uyumludur.
 //  ⚠️ ÖLÇÜLER PX (mm/pt YOK): html2canvas `pt`/`mm` değerlerini px gibi
 //     yorumlayıp font/padding ölçeğini bozuyordu → yazılar satır çizgisinin
 //     üstüne biniyordu. Tüm ölçüler sabit px; sayfa 718px (≈190mm @96dpi).
+//  ⚠️ V4 — vertical-align YOK: html2canvas tablo HÜCRELERİNDE
+//     `vertical-align: middle` UYGULAMIYOR (metni hücre tepesine yapıştırıp
+//     alt çizgiye bindiriyordu). Çözüm: her satıra SABİT px yükseklik
+//     (madde 20px / notlu 34px / künye 22px) + hücre içinde tek blok
+//     `.hucre-ic` (height:100%, padding-top = (satır − satır metni)/2) ve
+//     metin `display:block; line-height:15px; margin:0`. ONAY/RET işaretleri
+//     ayrı sabit blok (height/line-height 20px). Böylece yazı hücrenin
+//     TAM ortasında; alt çizgiye ≥2px mesafe kalır (hem tarayıcı hem raster).
 //  ⚠️ Font Arial (sistemde garantili) — Segoe UI iframe'de yüklenmezse
 //     html2canvas metni ölçülenden farklı metrikle çizer (kayma).
 //  ⚠️ PDF (html2canvas) uyumu: `border-collapse: separate` + hücre bazlı
@@ -39,6 +49,9 @@ const VARSAYILAN_SITE = "https://servis.buvisan.com";
 
 /** Logo dosyası (public/) — kırpılmış turuncu marka bloğu, beyaz zeminli PNG. */
 const LOGO_YOLU = "/bakim-form-logo.png";
+
+/** V4 sürüm damgası — PDF'te alt kutunun sağ altında 7px basılır. */
+const SURUM = "2026-11-27-V4";
 
 const SERIT_METNI =
   "BUVİSAN BİR ZM METAL MAK. İML. SAN. VE TİC. LTD. ŞTİ. MARKASIDIR";
@@ -173,7 +186,9 @@ const css = `
      blogun alt çizgisidir. Bitişik bloklarda border-top kapatılır → çift çizgi yok. */
   table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   td, th {
-    vertical-align: middle;
+    /* ⚠️ middle KULLANILMAZ: html2canvas hücrede vertical-align'ı yok sayıyor.
+       Metin hizası artık sabit satır yüksekliği + .hucre-ic padding-top ile. */
+    vertical-align: top;
     white-space: normal;
     /* ⚠️ word-break: break-word SADECE serbest metin hücrelerinde (aşağıda).
        Tüm hücrelere verilirse html2canvas kendi ölçümüyle etiketleri
@@ -186,9 +201,15 @@ const css = `
   .blok tr:first-child > * { border-top: 1px solid #111; }
   .blok.bitisik tr:first-child > * { border-top: 0; }
 
+  /* ───── HÜCRE İÇİ TEK BLOK (V4) ─────
+     Sabit satır yüksekliği + padding-top = dikey ortalama. height:100% ve
+     padding-top her hücrede İNLİNE px olarak verilir (hesaplanmış değer).
+     Metin display:block + line-height:15px + margin:0 (satır aralığı yok). */
+  .hucre-ic { display: block; margin: 0; line-height: 15px; }
+
   /* ───── ÜST: turuncu marka bloğu (tek <img>) · firma künyesi ───── */
   .ust { border-bottom: 2px solid #111; }
-  .ust td { padding: 0 0 2px; vertical-align: middle; }
+  .ust td { padding: 0 0 2px; vertical-align: top; }
   .ust-logo { width: 212px; }
   .logo { height: 52px; width: auto; display: block; }
   .ust-kunye {
@@ -224,13 +245,15 @@ const css = `
   .fb .fb-ek { width: 113px; font-size: 8.3px; font-weight: 900; white-space: nowrap; }
   .fb .fb-ek-deger { width: 197px; font-size: 10.1px; font-weight: 800; }
 
-  /* ───── KÜNYE TABLOSU (4 satır) ───── */
-  .k-satir td { height: 19px; font-size: 11px; line-height: 14px; padding: 2px 6px; }
+  /* ───── KÜNYE TABLOSU (4 satır · SABİT 22px) ───── */
+  .k-satir td { height: 22px; font-size: 11px; line-height: 15px; padding: 0 6px; }
   /* satır ölçüsü .k-satir td'de; etiket sınıfı daha ÖZEL olmalı ki küçük
      font korunsun (tek başına .k-et, .k-satir td tarafından eziliyordu) */
   .k-satir .k-et { font-size: 7.7px; font-weight: 900; white-space: nowrap; }
   .k-satir .k-deger { font-size: 10.9px; font-weight: 800; word-break: break-word; }
-  .k-onay { text-align: center; padding: 1px; }
+  /* ONAY/RET: etiket + kutu tek blok (vertical-align yok) */
+  .k-onay { text-align: center; padding: 0; }
+  .k-onay .hucre-ic { padding-top: 1px; }
   .k-onay-et { font-size: 7.7px; font-weight: 900; line-height: 9px; white-space: nowrap; }
   .k-kutu { width: 9px; height: 9px; border: 1px solid #111; margin: 1px auto 0; }
 
@@ -243,24 +266,41 @@ const css = `
   }
   .madde-tablo thead th.m-sol { text-align: left; }
   .madde-tablo thead th.th-grup { padding: 3px 2px; font-size: 8px; letter-spacing: 0.2px; }
-  /* 32 madde tek sayfaya sığsın: satır ölçüsü SABİT px (pt/mm değil) */
-  .madde-tablo tbody td { padding: 1.6px 6px; page-break-inside: avoid; }
+  /* 32 madde tek sayfaya sığsın: satır yükseklikleri SABİT px (pt/mm değil).
+     Madde satırı 20px · notlu satır 34px. vertical-align YOK; dikey hiza
+     .hucre-ic padding-top (3px) ile kurulur → metin satır ORTASINDA. */
+  .madde-tablo tbody tr { height: 20px; }
+  .madde-tablo tbody tr.m-notlu { height: 34px; }
+  .madde-tablo tbody td { padding: 0 6px; page-break-inside: avoid; }
   .madde-tablo td.grup { background: #e5e7eb; padding: 0; text-align: center; }
   .m-madde { font-size: 11.3px; font-weight: 600; line-height: 15px; text-align: left; word-break: break-word; }
   /* ⚠️ 900 Arial Black metriklerine düşüp satırı 1px büyütüyordu (32 satır = 32px)
      → 700 (Arial Bold) hem aynı görünür hem satır yüksekliği sabit kalır. */
   .m-no { font-weight: 700; }
-  .m-not { font-size: 9.1px; font-style: italic; font-weight: 600; line-height: 12px; color: #333; margin-top: 1px; }
-  /* satır padding'i yukarıdaki .madde-tablo tbody td kuralından geliyor;
-     sınıf seçicisi tek başına ezemiyordu (işaret kutuları 0 padding ister). */
-  .madde-tablo td.m-onay, .madde-tablo td.m-ret {
-    padding: 0; text-align: center; font-size: 12.7px; font-weight: 900; line-height: 13px;
+  /* Madde metni: tek satırlık blok (line-height 15px, margin 0) */
+  .m-metin { display: block; margin: 0; line-height: 15px; }
+  /* Not: madde metninin ALTINDA, aynı blok içinde (10px / 13px) */
+  .m-not {
+    display: block; margin: 0; font-size: 10px; font-style: italic;
+    font-weight: 600; line-height: 13px; color: #555;
   }
-  .m-im { display: inline-block; line-height: 13px; }
+  /* ONAY / RET işareti: ayrı SABİT BLOK (vertical-align yok).
+     20px satırın iç yüksekliği 19px'tir (1px alt çizgi) → margin-bottom:-1px
+     bloğun dış yüksekliğini 19px yapar, satır 20px'te kalır. */
+  .madde-tablo td.m-onay, .madde-tablo td.m-ret { padding: 0; text-align: center; }
+  .m-im {
+    display: block; height: 20px; line-height: 20px; text-align: center;
+    font-size: 14px; font-weight: 900; margin: 0 0 -1px;
+  }
+  .madde-tablo tr.m-notlu .m-im { height: 34px; line-height: 34px; }
   /* GRUP etiketi dikey yazı: harfler 90° döndürülmüş, alttan üste okunur.
      html2canvas writing-mode/transform uygulamadığı için (PDF bu yolla üretiliyor)
-     etiket SVG <text rotate(-90)> ile basılır — tarayıcıda da PDF'te de aynı. */
-  .grup-svg { display: inline-block; vertical-align: middle; }
+     etiket SVG <text rotate(-90)> ile basılır — tarayıcıda da PDF'te de aynı.
+     ⚠️ SVG MUTLAKA inline-block: html2canvas block seviye <svg>'yi hiç
+     rasterlemiyor (etiket PDF'te kayboluyordu). Sarmalayıcı line-height:0 →
+     satır kutusu tam SVG yüksekliği, dikey ortalama padding-top ile. */
+  .grup-ic { display: block; line-height: 0; }
+  .grup-svg { display: inline-block; vertical-align: top; }
 
   /* ───── NOT KUTUSU ───── */
   .not-et {
@@ -291,13 +331,19 @@ const css = `
   /* İmza yoksa: orijinaldeki gibi boş alan + kesikli yazı çizgisi */
   .imza-bos { display: block; width: 100%; height: 19px; border-bottom: 1px dashed #9ca3af; }
 
-  /* ───── SARI İLETİŞİM KUTUSU (4 satır) ───── */
+  /* ───── SARI İLETİŞİM KUTUSU (4 satır) + SÜRÜM DAMGASI ───── */
   .iletisim { margin-top: 7px; }
   .iletisim td {
     background: #F5C518; border: 1px solid #111; padding: 2px 8px;
     text-align: center; font-size: 8px; font-weight: 800; line-height: 10px;
   }
   .il-satir { display: block; }
+  /* V4 sürüm damgası: kutunun sağ altı — kullanıcı PDF'te hangi build
+     olduğunu görsün (deploy/cache ayrımı). Akışta, sağa yaslı son satır. */
+  .surum {
+    display: block; margin: 1px 0 0; text-align: right;
+    font-size: 7px; color: #7a7a7a; font-weight: 400; line-height: 9px;
+  }
 
   @media print {
     @page { size: A4 portrait; margin: 38px; }
@@ -390,15 +436,22 @@ function maddeGruplari(maddeler: BakimFormuMaddesi[]): { ad: string; items: Baki
  * GRUP hücresi: dikey (90° döndürülmüş) etiket — SVG ile.
  * html2canvas `writing-mode` + `rotate(180deg)` uygulamıyor (harfler dağılıyor);
  * SVG <text rotate(-90)> hem tarayıcıda hem html2canvas/PDF çıktısında aynı.
+ * V4: hücre dikey ortalanır (vertical-align YOK) → rowspan toplam yüksekliğine
+ * göre üst padding. Etiket hücreden uzunsa SVG viewBox korunarak KÜÇÜLTÜLÜR.
  */
-function grupEtiketi(ad: string): string {
+function grupEtiketi(ad: string, hucreYuksekligi: number): string {
   const yazi = String(ad || "");
-  const yukseklik = Math.max(36, Math.round(yazi.length * 4.9 + 10));
-  const orta = yukseklik / 2;
-  return `<svg class="grup-svg" width="20" height="${yukseklik}" viewBox="0 0 20 ${yukseklik}" xmlns="http://www.w3.org/2000/svg">`
+  const gerekli = Math.max(36, Math.round(yazi.length * 4.9 + 10));
+  // 1px alt çizgi hücre iç yüksekliğine dahil değil
+  const icYuk = Math.max(12, Math.min(gerekli, hucreYuksekligi - 1));
+  const orta = gerekli / 2;
+  const ustBosluk = Math.max(0, Math.floor((hucreYuksekligi - 1 - icYuk) / 2));
+  return `<div class="grup-ic" style="padding-top:${ustBosluk}px">`
+    + `<svg class="grup-svg" width="20" height="${icYuk}" viewBox="0 0 20 ${gerekli}" `
+    + `preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`
     + `<text x="10" y="${orta}" text-anchor="middle" dominant-baseline="central" `
     + `transform="rotate(-90 10 ${orta})" font-family="Arial, Helvetica, sans-serif" `
-    + `font-size="6.5" font-weight="900" fill="#111">${esc(yazi)}</text></svg>`;
+    + `font-size="6.5" font-weight="900" fill="#111">${esc(yazi)}</text></svg></div>`;
 }
 
 /**
@@ -454,11 +507,14 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
         .map((a) => {
           if (String(a.tip || "") === "onay_ret") {
             return `<td class="k-onay" style="width:${K_ONAY_GENIS}px">`
+              + `<div class="hucre-ic" style="height:100%; padding-top:1px">`
               + `<div class="k-onay-et">${esc(a.etiket)}</div>`
-              + `<div class="k-kutu"></div></td>`;
+              + `<div class="k-kutu"></div></div></td>`;
           }
-          return `<td class="k-et" style="width:${etiketGenisligi(a.etiket).toFixed(1)}px">${esc(a.etiket)}</td>`
-            + `<td class="k-deger" style="width:${degerGenis.toFixed(1)}px">${esc(kunyeDegeri(kunye, a))}</td>`;
+          return `<td class="k-et" style="width:${etiketGenisligi(a.etiket).toFixed(1)}px">`
+            + `<div class="hucre-ic" style="height:100%; padding-top:3px">${esc(a.etiket)}</div></td>`
+            + `<td class="k-deger" style="width:${degerGenis.toFixed(1)}px">`
+            + `<div class="hucre-ic" style="height:100%; padding-top:3px">${esc(kunyeDegeri(kunye, a))}</div></td>`;
         })
         .join("");
       // Her satır ayrı tablo: hücre genişlikleri satıra göre hesaplanır.
@@ -472,6 +528,11 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
 
   const maddeSatirlari = gruplar
     .map((g) => {
+      // rowspan hücresinin toplam yüksekliği = satır yükseklikleri toplamı
+      const grupH = g.items.reduce(
+        (t, m) => t + (String(m?.notu ?? m?.madde_notu ?? "").trim() ? 34 : 20),
+        0
+      );
       return g.items
         .map((m, i) => {
           const notu = String(m?.notu ?? m?.madde_notu ?? "").trim();
@@ -479,14 +540,16 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
           const ret = retMi(m?.sonuc);
           const grupHucresi =
             i === 0
-              ? `<td class="grup" rowspan="${g.items.length}">${grupEtiketi(g.ad)}</td>`
+              ? `<td class="grup" rowspan="${g.items.length}">${grupEtiketi(g.ad, grupH)}</td>`
               : "";
-          return `<tr>${grupHucresi}`
-            + `<td class="m-madde"><span class="m-no">${i + 1}.</span> ${esc(m?.madde)}`
+          return `<tr${notu ? ' class="m-notlu"' : ""}>${grupHucresi}`
+            + `<td class="m-madde">`
+            + `<div class="hucre-ic" style="height:100%; padding-top:3px">`
+            + `<div class="m-metin"><span class="m-no">${i + 1}.</span> ${esc(m?.madde)}</div>`
             + (notu ? `<div class="m-not">${esc(notu)}</div>` : "")
-            + "</td>"
-            + `<td class="m-onay">${onay ? '<span class="m-im">✓</span>' : ""}</td>`
-            + `<td class="m-ret">${ret ? '<span class="m-im">✕</span>' : ""}</td>`
+            + "</div></td>"
+            + `<td class="m-onay">${onay ? '<div class="m-im">✓</div>' : ""}</td>`
+            + `<td class="m-ret">${ret ? '<div class="m-im">✕</div>' : ""}</td>`
             + "</tr>";
         })
         .join("");
@@ -517,7 +580,7 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
   const kodu = String(veri.kodu || "").trim();
   const notlar = String(veri.notlar || "").trim();
 
-  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+  return `<!-- BAKIM-FORM-V4 --><!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
 <title>${esc(formAdi)}${seri ? " - " + esc(seri) : ""}</title><style>${css}</style></head>
 <body><div class="sayfa">
 
@@ -605,9 +668,10 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
     </td>
   </tr></table>
 
-  <!-- SARI İLETİŞİM KUTUSU (4 satır) -->
+  <!-- SARI İLETİŞİM KUTUSU (4 satır) + sağ altta V4 sürüm damgası -->
   <table class="iletisim"><tr><td>
     ${ILETISIM.map((s) => `<span class="il-satir">${esc(s)}</span>`).join("")}
+    <div class="surum">SÜRÜM: ${esc(SURUM)}</div>
   </td></tr></table>
 
 </div></body></html>`;
