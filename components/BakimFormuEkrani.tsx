@@ -8,8 +8,10 @@
 //    2) Müşteri · makine/seri · tarih+saat · künye (şablonun `alanlar` jsonb'si)
 //    3) Her madde: ONAY / RET + not
 //    4) NOT + kontrol eden (oturumdan) + firma görevlisi
-//    5) TASLAK KAYDET (durum='taslak') veya TAMAMLA (durum='tamamlandi')
+//    5) İMZALAR: iki canvas (parmak/fare) → dataURL (max 600×200) → DB text kolon
+//    6) TASLAK KAYDET (durum='taslak') veya TAMAMLA (durum='tamamlandi')
 //       TAMAMLA → kaydeder, A4 PDF'i otomatik indirir, personel ekranına döner
+//       (imza yoksa ENGELLEMEZ — confirm ile sorar)
 //
 //  GİRİŞ PARAMETRELERİ (?)
 //    • form=<uuid>   → kayıtlı formu aç (taslak devamı / tamamlanmışı görüntüle)
@@ -24,6 +26,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { bakimFormuPdfIndir, bakimSaat, bakimTarihIso } from "@/lib/bakimFormuVeri";
+import ImzaKanvasi from "@/components/ImzaKanvasi";
 import { motion } from "framer-motion";
 import {
   ArrowLeft, Loader2, Check, X, Save, FileDown, CheckCircle2,
@@ -106,6 +109,9 @@ export default function BakimFormuEkrani() {
   const [notlar, setNotlar] = useState("");
   const [kontrolEden, setKontrolEden] = useState("");
   const [firmaGorevlisi, setFirmaGorevlisi] = useState("");
+  // İmzalar: dataURL (image/png, max 600×200) — DB'de text kolon
+  const [kontrolImza, setKontrolImza] = useState("");
+  const [firmaImza, setFirmaImza] = useState("");
 
   const [formId, setFormId] = useState<string | null>(formParam || null);
   const [mevcutDurum, setMevcutDurum] = useState<"taslak" | "tamamlandi" | null>(null);
@@ -206,6 +212,8 @@ export default function BakimFormuEkrani() {
           setNotlar(String(kayit.notlar || ""));
           setKontrolEden(String(kayit.kontrol_eden_ad || benimAd));
           setFirmaGorevlisi(String(kayit.firma_gorevlisi_ad || ""));
+          setKontrolImza(String(kayit.kontrol_eden_imza || ""));
+          setFirmaImza(String(kayit.firma_gorevlisi_imza || ""));
           setKunye(kunyeNesnesi(kayit.kunye));
 
           const { data: md } = await supabase
@@ -295,7 +303,10 @@ export default function BakimFormuEkrani() {
     kunye,
     notlar: notlar.trim() || null,
     kontrol_eden_ad: (kontrolEden || "").trim() || null,
+    // ✍️ imza: dataURL varsa yazılır; yoksa null (kolon text, base64)
+    kontrol_eden_imza: kontrolImza || null,
     firma_gorevlisi_ad: firmaGorevlisi.trim() || null,
+    firma_gorevlisi_imza: firmaImza || null,
     personel: (kontrolEden || "").trim() || null,
     ticket_id: ticketId,
   });
@@ -343,6 +354,12 @@ export default function BakimFormuEkrani() {
     if (hedef === "tamamlandi" && isaretli === 0) {
       setHata("Tamamlamak için en az bir maddeyi ONAY veya RET olarak işaretle.");
       return;
+    }
+    // ✍️ İmza eksikse ENGELLEME — personel telefonla imzalatamadığında devam edebilsin
+    if (hedef === "tamamlandi" && (!kontrolImza || !firmaImza)) {
+      const eksik = [!kontrolImza ? "kontrolü yapan" : "", !firmaImza ? "firma görevlisi" : ""]
+        .filter(Boolean).join(" ve ");
+      if (!window.confirm(`İmza eklenmedi, yine de tamamlanacak mı?\n\nEksik imza: ${eksik}`)) return;
     }
 
     setKaydediliyor(hedef);
@@ -641,12 +658,22 @@ export default function BakimFormuEkrani() {
               placeholder="Oturumdan otomatik gelir"
               className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-[13px] font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-medium outline-none focus:bg-white focus:border-teal-500" />
           </label>
+
+          {/* ✍️ parmak / fare ile imza — canvas, max 600×200 px dataURL */}
+          <ImzaKanvasi etiket="KONTROLÜ YAPAN İMZA" deger={kontrolImza} onDegisim={setKontrolImza} />
+
           <label className="block">
             <span className="text-[9px] font-black text-slate-400 ml-1">FİRMA GÖREVLİSİ (AD / SOYAD)</span>
             <input value={firmaGorevlisi} onChange={(e) => setFirmaGorevlisi(e.target.value)}
               placeholder="Müşteri yetkilisi"
               className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-[13px] font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-medium outline-none focus:bg-white focus:border-teal-500" />
           </label>
+
+          <ImzaKanvasi etiket="FİRMA GÖREVLİSİ İMZA" deger={firmaImza} onDegisim={setFirmaImza} />
+
+          <p className="text-[9px] font-bold text-slate-400 leading-relaxed px-1">
+            İmza eklenmezse TAMAMLA seni uyarır; yine de kaydedebilirsin.
+          </p>
         </section>
 
         <p className="text-[10px] text-slate-400 font-medium text-center px-4 leading-relaxed">

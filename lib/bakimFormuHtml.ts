@@ -15,6 +15,7 @@
 //                 + maddenin altında personel notu (madde_notu, italik)
 //    7) NOT     : geniş serbest metin kutusu
 //    8) İmzalar : KONTROLLERİ YAPAN · FİRMA GÖREVLİSİ (AD/SOYAD + İMZA)
+//                 imza dataURL ise <img> (max 52px), yoksa kesikli boş satır
 //    9) Alt     : sarı iletişim kutusu (4 satır)
 //
 //  ⚠️ Bu formda HİÇ TUTAR / ÜCRET gösterilmez (para kolonu yok).
@@ -280,8 +281,11 @@ const css = `
   .imza-satir:last-child { border-bottom: 0; min-height: 46px; }
   .imza-et { font-size: 6.4px; font-weight: 900; letter-spacing: 0.3px; white-space: nowrap; }
   .imza-deger { font-size: 8.4px; font-weight: 800; }
-  .imza-imza { flex: 1; }
-  .imza-img { max-height: 34px; max-width: 100%; display: block; }
+  .imza-imza { flex: 1; min-width: 0; }
+  /* ✍️ İmza görseli (dataURL PNG) — html2canvas dataURL'i doğrudan basar */
+  .imza-img { max-height: 52px; max-width: 100%; display: block; margin: 0 auto; }
+  /* İmza yoksa: orijinaldeki gibi boş alan + kesikli yazı çizgisi */
+  .imza-bos { display: block; width: 100%; height: 30px; border-bottom: 1px dashed #9ca3af; }
 
   /* ───── SARI İLETİŞİM KUTUSU (4 satır) ───── */
   .iletisim { width: 100%; border-collapse: collapse; margin-top: 6px; }
@@ -344,10 +348,14 @@ function retMi(sonuc: unknown): boolean {
   return s === "ret" || s === "red" || s === "✕";
 }
 
-/** İmza: data-URI görsel ise <img>, değilse yazılı ad. */
+/**
+ * İmza: data-URI görsel ise <img>, değilse yazılı ad.
+ * Hiçbiri yoksa orijinaldeki gibi BOŞ alan + kesikli yazı çizgisi basılır
+ * (elle imzalanacak yer kalsın).
+ */
 function imzaBas(v: unknown): string {
   const s = String(v ?? "").trim();
-  if (!s) return "";
+  if (!s) return '<span class="imza-bos"></span>';
   if (/^data:image\//i.test(s)) {
     return `<img class="imza-img" src="${esc(s)}" alt="İmza" />`;
   }

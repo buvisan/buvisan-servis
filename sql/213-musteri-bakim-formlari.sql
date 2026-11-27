@@ -13,7 +13,8 @@
 --    1) musteri_bakim_formlari(p_token)     → jsonb dizi
 --         { id, tarih, tarih_iso, makine, seri, tur, durum }
 --    2) musteri_bakim_form_detay(p_token, p_id) → jsonb nesne
---         { ok, form alanları..., sablon_kod, sablon_ad, alanlar, maddeler[] }
+--         { ok, form alanları..., kontrol_eden_imza, firma_gorevlisi_imza,
+--           sablon_kod, sablon_ad, alanlar, maddeler[] }
 --
 --  GÜVENLİK — sql/203-musteri-sozlesme-servis-detay.sql deseni BİREBİR:
 --    • token → public.musteri_hesaplar
@@ -162,7 +163,9 @@ begin
     'kunye',              coalesce(v_f.kunye, '{}'::jsonb),
     'notlar',             coalesce(v_f.notlar, ''),
     'kontrol_eden_ad',    coalesce(v_f.kontrol_eden_ad, ''),
+    'kontrol_eden_imza',  coalesce(v_f.kontrol_eden_imza, ''),
     'firma_gorevlisi_ad', coalesce(v_f.firma_gorevlisi_ad, ''),
+    'firma_gorevlisi_imza', coalesce(v_f.firma_gorevlisi_imza, ''),
     'durum',              v_f.durum,
     'sablon_kod',         coalesce(v_s.kod, ''),
     'sablon_ad',          coalesce(nullif(btrim(v_s.ad), ''), 'PERİYODİK BAKIM FORMU'),

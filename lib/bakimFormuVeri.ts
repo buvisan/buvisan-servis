@@ -113,6 +113,8 @@ export function bakimFormHtmlVerisi(kayit: any = {}, sablon?: any | null): Bakim
     maddeler,
     notlar: metin(f.notlar),
     kontrolEdenAd: metin(f.kontrol_eden_ad) || metin(f.personel),
+    // ✍️ İmzalar: dataURL PNG (max 600×200) veya elle yazılmış ad — HTML ikisini de basar.
+    //    Kolonlar `text` (base64); boşsa "" → PDF kesikli boş satır basar.
     kontrolEdenImza: metin(f.kontrol_eden_imza),
     firmaGorevlisiAd: metin(f.firma_gorevlisi_ad),
     firmaGorevlisiImza: metin(f.firma_gorevlisi_imza),
