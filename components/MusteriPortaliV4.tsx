@@ -18,12 +18,13 @@ import RandevuTakvimi, { tarihYaz as randevuTarihYaz } from "@/components/Randev
 import { teklifHtml, satisHtml } from "@/lib/formHtml";
 import { sozlesmeHtml } from "@/lib/sozlesmeHtml";
 import { servisFormuHtml } from "@/lib/servisFormuHtml";
+import { bakimFormuPdfIndir } from "@/lib/bakimFormuVeri";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Loader2, LogOut, Wrench, RefreshCw, Send, MessageSquare, Plus, X,
   Check, CheckCircle2, XCircle, Star, Package, Calendar, MapPin,
   ChevronRight, Clock, FileText, Banknote, AlertCircle, Sparkles,
-  Phone, Pencil, Trash2, ShieldCheck, Activity, Download,
+  Phone, Pencil, Trash2, ShieldCheck, Activity, Download, ClipboardList,
 } from "lucide-react";
 
 type Sekme = "ozet" | "makine" | "servis" | "teklif" | "sohbet" | "talep" | "bakim";
@@ -200,6 +201,8 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
   const [pzMesaj, setPzMesaj] = useState("");
   const [pzGonder, setPzGonder] = useState(false);
   const [servisListe, setServisListe] = useState<any[]>([]);
+  // 📋 BAKIM FORMLARIM (SQL 213) — sadece kendi TAMAMLANMIŞ formları, tutar yok
+  const [bakimFormlar, setBakimFormlar] = useState<any[]>([]);
   const [servisDetay, setServisDetay] = useState<any | null>(null);
   const [detayYuk, setDetayYuk] = useState(false);
   const [formYuk, setFormYuk] = useState<string | null>(null);   // 📄 formu hazırlanan kayıt
@@ -208,7 +211,7 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
   const veriGetir = useCallback(async (tk: string) => {
     setYukleniyor(true);
     try {
-      const [p, t, s, pz, bk, sz, bt, sv] = await Promise.all([
+      const [p, t, s, pz, bk, sz, bt, sv, bf] = await Promise.all([
         supabase.rpc("musteri_portal_v6", { p_token: tk }),
         supabase.rpc("musteri_teklifleri", { p_token: tk }),
         supabase.rpc("musteri_sohbet_getir", { p_token: tk }),
@@ -218,6 +221,8 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
         supabase.rpc("musteri_bakim_taleplerim", { p_token: tk }),
         // 🆕 fiyatsız servis listesi (SQL 203). Yoksa aşağıda v6 listesine düşer.
         supabase.rpc("musteri_servislerim", { p_token: tk }),
+        // 🆕 BAKIM FORMLARIM (SQL 213). Fonksiyon yoksa boş dizi döner.
+        supabase.rpc("musteri_bakim_formlari", { p_token: tk }),
       ]);
       if (!(p.data as any)?.ok) {
         setMesaj((p.data as any)?.mesaj || "Oturum geçersiz");
@@ -238,6 +243,8 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
       // Servis listesi: yeni (fiyatsız) RPC → yoksa v6 listesi (eski davranış)
       const yeniListe = Array.isArray(sv.data) ? (sv.data as any[]) : [];
       setServisListe(yeniListe.length > 0 ? yeniListe : (((p.data as any)?.servisler || []) as any[]));
+      // 📋 Bakım formlarım — RPC yoksa / boşsa boş dizi
+      setBakimFormlar(Array.isArray(bf.data) ? (bf.data as any[]) : []);
     } finally { setYukleniyor(false); }
   }, []);
 
@@ -595,6 +602,48 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
         dosyaAdi,
         cokSayfali: true,
       });
+      setMesaj("");
+    } catch (e: any) {
+      setMesaj("❌ " + (e?.message || "PDF hatası"));
+    } finally {
+      setFormYuk(null);
+    }
+  };
+
+  // 📋 BAKIM FORMU — A4 PDF (SQL 213: musteri_bakim_form_detay → lib/bakimFormuHtml)
+  //    Token doğrulaması RPC'nin içinde: müşteri YALNIZCA kendi formunu alabilir.
+  //    Formda tutar / prim / KDV yok.
+  const bakimFormuPdf = async (row: any) => {
+    if (!row?.id) {
+      setMesaj("⚠️ Bu form için PDF üretilemiyor.");
+      return;
+    }
+    if (formYuk) return;
+    const anahtar = String(row.id);
+    setFormYuk(anahtar);
+    setMesaj("⏳ Bakım formu hazırlanıyor...");
+    try {
+      const { data, error } = await supabase.rpc("musteri_bakim_form_detay", {
+        p_token: token, p_id: row.id,
+      });
+      if (error || !(data as any)?.ok) {
+        setMesaj("❌ " + ((data as any)?.mesaj || error?.message || "Form yüklenemedi."));
+        return;
+      }
+      const detay: any = data;
+      const kod = String(detay?.seri || row?.seri || "")
+        .replace(/[^0-9A-Za-z]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const gun = String(detay?.tarih_iso || row?.tarih_iso || "").replace(/[^0-9]/g, "");
+
+      await bakimFormuPdfIndir(
+        { ...row, ...detay, id: row.id },
+        null,
+        {
+          baslik: "Periyodik Bakım Formu" + (detay?.tarih ? " · " + detay.tarih : ""),
+          dosyaAdi: ["bakim-formu", gun, kod || anahtar.slice(0, 6)].filter(Boolean).join("-"),
+        }
+      );
       setMesaj("");
     } catch (e: any) {
       setMesaj("❌ " + (e?.message || "PDF hatası"));
@@ -1357,6 +1406,47 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
                     </div>
                   </Kart>
                 )}
+
+                {/* 📋 BAKIM FORMLARIM — kendi periyodik formlarım (SQL 213) */}
+                <Kart>
+                  <Bolum ikon={ClipboardList} renk="teal" baslik="BAKIM FORMLARIM" sayi={bakimFormlar.length}
+                    sag={<span className="text-[9px] font-bold text-slate-400">PDF olarak indir</span>} />
+                  {bakimFormlar.length === 0 ? (
+                    <Bos ikon={ClipboardList} baslik="Henüz bakım formunuz yok"
+                      alt="Periyodik bakım yapıldığında formunuz burada listelenir ve PDF olarak indirilebilir." ton="teal" />
+                  ) : (
+                    <div className="px-3.5 pb-3.5 space-y-2">
+                      {bakimFormlar.map((f: any) => (
+                        <div key={f.id} className="rounded-2xl border border-slate-200/80 bg-white p-3">
+                          <div className="flex items-start gap-2.5">
+                            <span className="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 grid place-items-center shrink-0">
+                              <Calendar size={14} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[9px] font-black tracking-wide text-slate-400 truncate">
+                                {f.tarih || "—"} · {String(f.tur || "PERİYODİK BAKIM FORMU").toUpperCase()}
+                              </p>
+                              <p className="text-[11px] font-bold text-slate-700 mt-1 leading-relaxed truncate">
+                                {f.makine || "Bakım formu"}{f.seri ? " · " + f.seri : ""}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                {f.seri && <Cip><FileText size={8} /> {f.seri}</Cip>}
+                                {f.durum === "tamamlandi" && <Cip renk="emerald">TAMAMLANDI</Cip>}
+                              </div>
+                            </div>
+                          </div>
+                          <button onClick={() => bakimFormuPdf(f)} disabled={!!formYuk}
+                            aria-label={"Bakım formunu görüntüle" + (f.tarih ? " · " + f.tarih : "")}
+                            className="w-full mt-2 min-h-[42px] rounded-xl border border-teal-200 bg-teal-50/70 text-teal-700 text-[10px] font-black tracking-[0.06em] flex items-center justify-center gap-1.5 active:scale-[0.98] transition hover:bg-teal-100 disabled:opacity-60">
+                            {formYuk === String(f.id)
+                              ? <><Loader2 size={13} className="animate-spin" /> FORM HAZIRLANIYOR</>
+                              : <><FileText size={13} /> FORMU GÖRÜNTÜLE (PDF)</>}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Kart>
 
                 {sozlesme && bakimTakvim.length === 0 && (
                   <Kart>

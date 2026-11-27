@@ -210,5 +210,6 @@
   "209-malzeme-fiyat-kitabi.sql",
   "210-depo-malzeme-fiyat-x2.sql",
   "211-personel-karlilik.sql",
-  "212-periyodik-bakim-formlari.sql"
+  "212-periyodik-bakim-formlari.sql",
+  "213-musteri-bakim-formlari.sql"
 ]

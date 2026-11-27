@@ -11,6 +11,7 @@
 // ----------------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import BakimFormu from '@/components/BakimFormu';
 import { isimEslesiyor } from '@/lib/personel';
@@ -47,6 +48,7 @@ export default function GununPlani({
   aktifPersonel: any;
   onRaporAc: (ticket: any) => void;
 }) {
+  const router = useRouter();
   const [kayitlar, setKayitlar] = useState<any[]>([]);
   const [gecikmisKayitlar, setGecikmisKayitlar] = useState<any[]>([]);
   const [biletler, setBiletler] = useState<Record<string, any>>({});
@@ -56,6 +58,21 @@ export default function GununPlani({
   const [yukleniyor, setYukleniyor] = useState(true);
   const [benimAdim, setBenimAdim] = useState('');
   const [acikGun, setAcikGun] = useState<'bugun' | 'yarin' | 'gecikmis'>('bugun');
+
+  // 🆕 PERİYODİK BAKIM FORMU (yeni sistem) → /personel/bakim-formu
+  //    Eski BakimFormu modalı bozulmadan altta "KLASİK FORM" olarak duruyor.
+  const yeniBakimFormu = (r: any, kod: 'vinc_periyodik' | 'yuk_platformu_periyodik') => {
+    const p = new URLSearchParams({ sablon: kod });
+    if (r?.musteri_adi) p.set('musteri', String(r.musteri_adi));
+    if (r?.telefon) p.set('telefon', String(r.telefon));
+    if (r?.ticket_id) p.set('ticket', String(r.ticket_id));
+    router.push('/personel/bakim-formu?' + p.toString());
+  };
+
+  const klasikBakimFormu = (r: any, tip: 'vinc' | 'asansor') => {
+    setBakimKayit({ musteri: r.musteri_adi, yetkili: r.yetkili, telefon: r.telefon, adres: r.adres, ticketId: r.ticket_id });
+    setBakimTip(tip);
+  };
 
   const bugun = isoTarih(new Date());
   const yarin = isoTarih(new Date(Date.now() + 86400000));
@@ -450,17 +467,32 @@ export default function GununPlani({
                         <FileText size={14} /> SERVİS RAPORU DOLDUR <ChevronRight size={14} />
                       </button>
 
-                      {/* PERİYODİK BAKIM FORMLARI */}
+                      {/* PERİYODİK BAKIM FORMLARI — yeni sistem (şablon + madde + PDF) */}
                       <div className="grid grid-cols-2 gap-2 mt-2">
                         <button
-                          onClick={() => { setBakimKayit({ musteri: r.musteri_adi, yetkili: r.yetkili, telefon: r.telefon, adres: r.adres, ticketId: r.ticket_id }); setBakimTip('vinc'); }}
+                          onClick={() => yeniBakimFormu(r, 'vinc_periyodik')}
                           className="py-2.5 rounded-xl text-[10px] font-black bg-teal-600 hover:bg-teal-700 text-white transition flex items-center justify-center gap-1.5 shadow-sm">
                           🏗️ VİNÇ BAKIM
                         </button>
                         <button
-                          onClick={() => { setBakimKayit({ musteri: r.musteri_adi, yetkili: r.yetkili, telefon: r.telefon, adres: r.adres, ticketId: r.ticket_id }); setBakimTip('asansor'); }}
+                          onClick={() => yeniBakimFormu(r, 'yuk_platformu_periyodik')}
                           className="py-2.5 rounded-xl text-[10px] font-black bg-cyan-700 hover:bg-cyan-800 text-white transition flex items-center justify-center gap-1.5 shadow-sm">
-                          🏢 ASANSÖR BAKIM
+                          🏢 YÜK PLATFORMU
+                        </button>
+                      </div>
+
+                      {/* ESKİ AKIŞ — erişilebilir kalsın (bakim_formlari tablosu) */}
+                      <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                        <span className="text-[8px] font-black text-slate-400 tracking-wider">KLASİK FORM:</span>
+                        <button
+                          onClick={() => klasikBakimFormu(r, 'vinc')}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[9px] font-black text-slate-500 hover:border-teal-300 transition">
+                          VİNÇ
+                        </button>
+                        <button
+                          onClick={() => klasikBakimFormu(r, 'asansor')}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[9px] font-black text-slate-500 hover:border-teal-300 transition">
+                          ASANSÖR
                         </button>
                       </div>
                       </>
