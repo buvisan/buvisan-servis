@@ -53,6 +53,20 @@ function iframeKur(html: string, yuksekKalite = false): { iframe: HTMLIFrameElem
   doc.write(pdfHtml);
   doc.close();
 
+  // ⭐ RASTER FONT HAZIRLIĞI (yüksek kalite): iframe içeriğine font-family
+  //    AÇIKÇA yazılır. Dış sayfadan miras alınan font (Segoe UI vb.) iframe'de
+  //    yüklü olmayınca html2canvas metni ÖLÇÜLENDEN farklı metrikle çiziyor;
+  //    satır kutuları küçülüp yazı satır çizgisine biniyor. Arial sistemde
+  //    garantili → deterministik metrik (hem Chrome print hem raster aynı).
+  if (yuksekKalite) {
+    const stil = doc.createElement("style");
+    stil.id = "buv-raster-font";
+    stil.textContent =
+      "html, body, .sayfa, table, thead, tbody, tr, td, th, div, span, p, b, strong, i, em, svg, svg text {"
+      + " font-family: Arial, Helvetica, sans-serif !important; }";
+    (doc.head || doc.documentElement).appendChild(stil);
+  }
+
   const kok = (doc.querySelector(".sayfa") || doc.body) as HTMLElement;
   if (!kok) throw new Error("icerik bulunamadi");
 
@@ -77,6 +91,19 @@ export async function pdfIndir(
     await new Promise((r) => setTimeout(r, 800));
     if (yuksekKalite) await gorselleriBekle(kok);
 
+    // ⭐ Raster öncesi FONT HAZIRLIĞI (yüksek kalite): iframe'in font seti
+    //    otursun, ardından iki kare bekle → html2canvas kopyalarken font
+    //    değişimi/ölçüm kayması olmasın (yazı çizgiye binmesinin bir nedeni).
+    if (yuksekKalite) {
+      try {
+        const idoc = iframe.contentDocument;
+        if (idoc && idoc.fonts) await idoc.fonts.ready;
+      } catch { /* yoksay */ }
+      await new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r()))
+      );
+    }
+
     // html2canvas icin gorunur yap
     iframe.style.left = "0";
     iframe.style.top = "0";
@@ -85,14 +112,21 @@ export async function pdfIndir(
 
     const html2canvas = (await import("html2canvas")).default;
     // ⭐ YÜKSEK KALİTE (bakım formu): scale 3 → ~300 dpi raster, PNG çıktı.
-    //    Sabit width/windowWidth verilmez: element kendi mm ölçüsüyle çizilir.
+    //    windowWidth/windowHeight iframe boyutuyla AYNI: html2canvas kopya
+    //    dokümanı aynı viewport'ta kurar (mm pt ölçü kayması yok), scroll 0.
+    const iframeGenislik = iframe.clientWidth || 794;
+    const iframeYukseklik = iframe.clientHeight || 1123;
     const kanvas = yuksekKalite
       ? await html2canvas(kok, {
           scale: 3,
-          useCORS: true,
           backgroundColor: "#ffffff",
+          useCORS: true,
           logging: false,
           imageTimeout: 0,
+          windowWidth: iframeGenislik,
+          windowHeight: iframeYukseklik,
+          scrollX: 0,
+          scrollY: 0,
         })
       : await html2canvas(kok, {
           scale: 2,
@@ -121,8 +155,14 @@ export async function pdfIndir(
       if (!ctx) throw new Error("kanvas baglami alinamadi");
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, tuval.width, tuval.height);
+      // 10mm GÜVENLİ KENAR: yazıcıların basamadığı alan. Yalnızca KÜÇÜLTÜR
+      // (asla büyütmez) → normal içerik 1:1 basılır, form uzarsa (notlar)
+      // tek sayfaya sığar ve alt/üst çizgiler kağıt kenarından kesilmez.
+      const KENAR_PX = ((10 * 96) / 25.4) * olcek;
+      const kullanilabilirW = tuval.width - KENAR_PX * 2;
+      const kullanilabilirH = tuval.height - KENAR_PX * 2;
       // içerik A4'ten büyükse oranı koruyarak küçült (tek sayfa garantisi)
-      const kucult = Math.min(1, tuval.width / kanvas.width, tuval.height / kanvas.height);
+      const kucult = Math.min(1, kullanilabilirW / kanvas.width, kullanilabilirH / kanvas.height);
       const w = Math.round(kanvas.width * kucult);
       const h = Math.round(kanvas.height * kucult);
       const x = Math.round((tuval.width - w) / 2);
