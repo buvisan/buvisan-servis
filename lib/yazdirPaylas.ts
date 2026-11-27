@@ -8,10 +8,29 @@ export type PdfSecenek = {
   baslik?: string;
   dosyaAdi?: string;
   cokSayfali?: boolean;   // true = kucultmeden sayfalara bol
+  /** true = bakim formu: scale 3 PNG raster, A4'e TAM SAYFA (kenar bosluğu 0) */
+  yuksekKalite?: boolean;
 };
 
+/** iframe içindeki <img>'lerin yüklenmesini bekle (logo / imza). */
+async function gorselleriBekle(kok: HTMLElement): Promise<void> {
+  const gorseller = Array.from(kok.querySelectorAll("img")) as HTMLImageElement[];
+  await Promise.all(
+    gorseller.map(
+      (g) =>
+        new Promise<void>((coz) => {
+          if (g.complete) return coz();
+          const bitir = () => coz();
+          g.addEventListener("load", bitir, { once: true });
+          g.addEventListener("error", bitir, { once: true });
+          setTimeout(bitir, 3000);
+        })
+    )
+  );
+}
+
 /** Tam HTML'i gizli iframe'e yaz */
-function iframeKur(html: string): { iframe: HTMLIFrameElement; kok: HTMLElement } {
+function iframeKur(html: string, yuksekKalite = false): { iframe: HTMLIFrameElement; kok: HTMLElement } {
   const iframe = document.createElement("iframe");
   iframe.style.cssText =
     "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;background:#fff;";
@@ -22,12 +41,15 @@ function iframeKur(html: string): { iframe: HTMLIFrameElement; kok: HTMLElement 
 
   doc.open();
   // ⭐ PDF icin tek sayfa garantisi: min-height'i kaldir
-  const pdfHtml = html.replace(
-    "</style>",
-    ".sayfa{min-height:auto !important;padding-bottom:28px !important}"
-    + "@media print{.sayfa{min-height:auto !important}}"
-    + "</style>"
-  );
+  //    (yüksek kalite modunda ek dolgu EKLENMEZ — raster tam sayfaya oturur)
+  const pdfHtml = yuksekKalite
+    ? html
+    : html.replace(
+        "</style>",
+        ".sayfa{min-height:auto !important;padding-bottom:28px !important}"
+        + "@media print{.sayfa{min-height:auto !important}}"
+        + "</style>"
+      );
   doc.write(pdfHtml);
   doc.close();
 
@@ -43,15 +65,17 @@ export async function pdfIndir(
   secenek: PdfSecenek = {}
 ): Promise<"basarili" | "hata"> {
   const dosyaAdi = (secenek.dosyaAdi || "buvisan-form").replace(/[^a-zA-Z0-9-_]/g, "-");
+  const yuksekKalite = !!secenek.yuksekKalite;
   let iframe: HTMLIFrameElement | null = null;
 
   try {
-    const kurulum = iframeKur(html);
+    const kurulum = iframeKur(html, yuksekKalite);
     iframe = kurulum.iframe;
     const kok = kurulum.kok;
 
     // gorseller/fontlar yuklensin
     await new Promise((r) => setTimeout(r, 800));
+    if (yuksekKalite) await gorselleriBekle(kok);
 
     // html2canvas icin gorunur yap
     iframe.style.left = "0";
@@ -60,92 +84,128 @@ export async function pdfIndir(
     iframe.style.zIndex = "-1";
 
     const html2canvas = (await import("html2canvas")).default;
-    const kanvas = await html2canvas(kok, {
-      scale: 2,
-      backgroundColor: "#ffffff",
-      useCORS: true,
-      logging: false,
-      width: 794,
-      windowWidth: 794,
-    });
+    // ⭐ YÜKSEK KALİTE (bakım formu): scale 3 → ~300 dpi raster, PNG çıktı.
+    //    Sabit width/windowWidth verilmez: element kendi mm ölçüsüyle çizilir.
+    const kanvas = yuksekKalite
+      ? await html2canvas(kok, {
+          scale: 3,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+          imageTimeout: 0,
+        })
+      : await html2canvas(kok, {
+          scale: 2,
+          backgroundColor: "#ffffff",
+          useCORS: true,
+          logging: false,
+          width: 794,
+          windowWidth: 794,
+        });
 
     const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-    const kenar = 6;
-    const g = 210 - kenar * 2;
-    const maxY = 297 - kenar * 2;
-    const resim = kanvas.toDataURL("image/jpeg", 0.95);
-
-    if (secenek.cokSayfali) {
-      // ⭐ AKILLI KESİM: beyaz satır bul, içeriği bölme
-      const oran = g / kanvas.width;
-      const maxYPx = Math.floor(maxY / oran);          // sayfa basina piksel
-      const ctx2 = kanvas.getContext("2d");
-      const veri = ctx2 ? ctx2.getImageData(0, 0, kanvas.width, kanvas.height).data : null;
-
-      // Bir satirin neredeyse tamamen beyaz olup olmadigi
-      const bosSatir = (y: number): boolean => {
-        if (!veri) return true;
-        const gen = kanvas.width;
-        let koyu = 0;
-        for (let x = 0; x < gen; x += 4) {
-          const i = (y * gen + x) * 4;
-          const r = veri[i], gg = veri[i + 1], b = veri[i + 2];
-          if (r < 240 || gg < 240 || b < 240) koyu++;
-        }
-        return koyu <= 2;
-      };
-
-      const kesimler: number[] = [];
-      let imlec = 0;
-      let guvenlik = 0;
-
-      while (imlec < kanvas.height && guvenlik < 30) {
-        guvenlik++;
-        const hedef = Math.min(imlec + maxYPx, kanvas.height);
-        if (hedef >= kanvas.height) { kesimler.push(kanvas.height); break; }
-
-        // Hedefin ±90px araliginda en yakin bos satiri bul
-        let kesim = hedef;
-        let bulundu = false;
-        for (let fark = 0; fark <= 90; fark++) {
-          const alt = hedef + fark;
-          const ust = hedef - fark;
-          if (alt < kanvas.height && bosSatir(alt)) { kesim = alt; bulundu = true; break; }
-          if (ust > imlec + 80 && bosSatir(ust)) { kesim = ust; bulundu = true; break; }
-        }
-
-        kesimler.push(kesim);
-        imlec = kesim;
-      }
-      if (kesimler.length === 0) kesimler.push(kanvas.height);
-
-      // Dilimleri olustur
-      let onceki = 0;
-      for (let i = 0; i < kesimler.length; i++) {
-        if (i > 0) pdf.addPage();
-        const dilimY = kesimler[i] - onceki;
-        if (dilimY <= 0) continue;
-
-        const dilim = document.createElement("canvas");
-        dilim.width = kanvas.width;
-        dilim.height = dilimY;
-        dilim.getContext("2d")!.drawImage(kanvas, 0, -onceki);
-
-        const h = (dilimY * g) / kanvas.width;
-        pdf.addImage(dilim.toDataURL("image/jpeg", 0.95), "JPEG", kenar, kenar, g, h);
-        onceki = kesimler[i];
-      }
+    if (yuksekKalite) {
+      // ⭐ TAM SAYFA: raster PNG, A4 oranındaki beyaz tuvale oturtulup sayfaya
+      //    kenar boşluğu 0 ile yerleştirilir (210x297mm). Formun kendi
+      //    tasarım boşluğu (190mm govde -> 10mm kenar) korunur; yazıcıda
+      //    dış çizgiler kesilmez, ölçek bozulmaz (oran korunur).
+      const A4_W = (210 * 96) / 25.4;   // 793.7 CSS px
+      const A4_H = (297 * 96) / 25.4;   // 1122.5 CSS px
+      const olcek = 3;                  // html2canvas scale
+      const tuval = document.createElement("canvas");
+      tuval.width = Math.round(A4_W * olcek);
+      tuval.height = Math.round(A4_H * olcek);
+      const ctx = tuval.getContext("2d");
+      if (!ctx) throw new Error("kanvas baglami alinamadi");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, tuval.width, tuval.height);
+      // içerik A4'ten büyükse oranı koruyarak küçült (tek sayfa garantisi)
+      const kucult = Math.min(1, tuval.width / kanvas.width, tuval.height / kanvas.height);
+      const w = Math.round(kanvas.width * kucult);
+      const h = Math.round(kanvas.height * kucult);
+      const x = Math.round((tuval.width - w) / 2);
+      const y = Math.round((tuval.height - h) / 2);
+      ctx.drawImage(kanvas, x, y, w, h);
+      // "SLOW" = kayıpsız Flate sıkıştırma (PNG 19MB -> ~0.6MB)
+      pdf.addImage(tuval.toDataURL("image/png"), "PNG", 0, 0, 210, 297, undefined, "SLOW");
     } else {
-      // TEK SAYFA: küçült
-      const oranG = g / kanvas.width;
-      const oranY = maxY / kanvas.height;
-      const oran = Math.min(oranG, oranY);
-      const w = kanvas.width * oran;
-      const h = kanvas.height * oran;
-      const x = kenar + (g - w) / 2;
-      pdf.addImage(resim, "JPEG", x, kenar, w, h);
+      const kenar = 6;
+      const g = 210 - kenar * 2;
+      const maxY = 297 - kenar * 2;
+      const resim = kanvas.toDataURL("image/jpeg", 0.95);
+
+      if (secenek.cokSayfali) {
+        // ⭐ AKILLI KESİM: beyaz satır bul, içeriği bölme
+        const oran = g / kanvas.width;
+        const maxYPx = Math.floor(maxY / oran);          // sayfa basina piksel
+        const ctx2 = kanvas.getContext("2d");
+        const veri = ctx2 ? ctx2.getImageData(0, 0, kanvas.width, kanvas.height).data : null;
+
+        // Bir satirin neredeyse tamamen beyaz olup olmadigi
+        const bosSatir = (y: number): boolean => {
+          if (!veri) return true;
+          const gen = kanvas.width;
+          let koyu = 0;
+          for (let x = 0; x < gen; x += 4) {
+            const i = (y * gen + x) * 4;
+            const r = veri[i], gg = veri[i + 1], b = veri[i + 2];
+            if (r < 240 || gg < 240 || b < 240) koyu++;
+          }
+          return koyu <= 2;
+        };
+
+        const kesimler: number[] = [];
+        let imlec = 0;
+        let guvenlik = 0;
+
+        while (imlec < kanvas.height && guvenlik < 30) {
+          guvenlik++;
+          const hedef = Math.min(imlec + maxYPx, kanvas.height);
+          if (hedef >= kanvas.height) { kesimler.push(kanvas.height); break; }
+
+          // Hedefin ±90px araliginda en yakin bos satiri bul
+          let kesim = hedef;
+          let bulundu = false;
+          for (let fark = 0; fark <= 90; fark++) {
+            const alt = hedef + fark;
+            const ust = hedef - fark;
+            if (alt < kanvas.height && bosSatir(alt)) { kesim = alt; bulundu = true; break; }
+            if (ust > imlec + 80 && bosSatir(ust)) { kesim = ust; bulundu = true; break; }
+          }
+
+          kesimler.push(kesim);
+          imlec = kesim;
+        }
+        if (kesimler.length === 0) kesimler.push(kanvas.height);
+
+        // Dilimleri olustur
+        let onceki = 0;
+        for (let i = 0; i < kesimler.length; i++) {
+          if (i > 0) pdf.addPage();
+          const dilimY = kesimler[i] - onceki;
+          if (dilimY <= 0) continue;
+
+          const dilim = document.createElement("canvas");
+          dilim.width = kanvas.width;
+          dilim.height = dilimY;
+          dilim.getContext("2d")!.drawImage(kanvas, 0, -onceki);
+
+          const h = (dilimY * g) / kanvas.width;
+          pdf.addImage(dilim.toDataURL("image/jpeg", 0.95), "JPEG", kenar, kenar, g, h);
+          onceki = kesimler[i];
+        }
+      } else {
+        // TEK SAYFA: küçült
+        const oranG = g / kanvas.width;
+        const oranY = maxY / kanvas.height;
+        const oran = Math.min(oranG, oranY);
+        const w = kanvas.width * oran;
+        const h = kanvas.height * oran;
+        const x = kenar + (g - w) / 2;
+        pdf.addImage(resim, "JPEG", x, kenar, w, h);
+      }
     }
 
     pdf.save(`${dosyaAdi}.pdf`);

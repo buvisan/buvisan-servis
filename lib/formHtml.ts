@@ -281,7 +281,7 @@ const ustBlok = `
     </div>
     <div class="iletisim">
       <b>ZM METAL MAKİNA İMALAT SANAYİ VE TİCARET LİMİTED ŞİRKETİ</b>
-      info@zmmetal.com.tr &nbsp;·&nbsp; www.buvisan.com<br>
+      info@zmmetal.com.tr &nbsp;·&nbsp; servis@buvisan.com<br>
       Demirci Mah. / Nilüfer / BURSA<br>
       Tel: 0224 374 00 01
     </div>
@@ -291,7 +291,7 @@ const ustBlok = `
 
 const altBlok = `
   <div class="alt">
-    <span>BUVİSAN Vinç Servis · www.buvisan.com</span>
+    <span>BUVİSAN Vinç Servis · servis@buvisan.com · www.buvisan.com</span>
     <span>0224 374 00 01</span>
   </div>
 `;

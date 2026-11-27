@@ -151,6 +151,8 @@ export async function bakimFormuPdfIndir(
         .filter(Boolean)
         .join(" · "),
     dosyaAdi,
-    cokSayfali: true,
+    // ⭐ Bakım formu: scale 3 PNG raster → A4'e tam sayfa (çizgi/yazı kayması yok).
+    //    Diğer belgeler (teklif, servis formu...) varsayılan yolu kullanmaya devam eder.
+    yuksekKalite: true,
   });
 }

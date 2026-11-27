@@ -16,7 +16,7 @@ Bu dosya, sistemdeki bakım formunun **tek doğruluk kaynağıdır**. Formlar bi
 | Sağ logo | ZM amblemi |
 | Firma künyesi (sağ üst) | ZM METAL MAKİNA İML. SAN. VE TİC. LTD. ŞTİ.<br>DEMİRCİ MAH. DOĞAN CAD. NO:40 NİLÜFER / BURSA<br>V.D.: ÇEKİRGE · V. NO: 999 089 8517 |
 | Yeşil şerit | BUVİSAN BİR ZM METAL MAK. İML. SAN. VE TİC. LTD. ŞTİ. MARKASIDIR |
-| Alt bilgi kutusu | DEMİRCİ MAH. DOĞAN CAD. NO:40 NİLÜFER/BURSA · 0224 374 00 01 / 0224 25 50 100<br>www.zmmetal.com.tr / www.buvisan.com.tr<br>muhasebe@zmmetal.com.tr / nailtaylak@buvisan.com |
+| Alt bilgi kutusu | DEMİRCİ MAH. DOĞAN CAD. NO:40 NİLÜFER/BURSA · 0224 374 00 01 / 0224 25 50 100<br>www.zmmetal.com.tr / www.buvisan.com.tr<br>muhasebe@zmmetal.com.tr / servis@buvisan.com |
 | İmza blokları | **KONTROLLERİ YAPAN** (AD/SOYAD, İMZA) · **FİRMA GÖREVLİSİ** (AD/SOYAD, İMZA) |
 
 ---
