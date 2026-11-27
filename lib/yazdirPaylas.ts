@@ -1,7 +1,9 @@
 // ----------------------------------------------------------------------------
-// BUVİSAN - PDF + YAZDIR 📄 (v4 — saf HTML girdi)
+// BUVİSAN - PDF + YAZDIR 📄 (v5 — saf HTML girdi)
 // Girdi: TAM HTML dokümanı (kendi <style>'ı var, Tailwind yok)
 // Çıktı: gerçek PDF indir; olmazsa yazdırma penceresi
+// V5: bakım formu künye + maddeleri TABLOSUZ satır layout'una geçti; burada
+//     raster sonrası ÖLÇÜLEN yükseklik > A4 ise oransal küçültme yapılır.
 // ----------------------------------------------------------------------------
 
 export type PdfSecenek = {
@@ -106,10 +108,11 @@ export async function pdfIndir(
 
     // ⭐ RASTER ÖNCESİ vertical-align GÜVENCESİ (yüksek kalite):
     //    html2canvas tablo hücrelerinde `vertical-align`ı uygulamıyor (metni
-    //    hücre tepesine yapıştırıyor). Şablon artık sabit satır yüksekliği +
-    //    .hucre-ic padding-top kullanıyor; yine de iframe'de (eski build'den
-    //    cache'lenmiş HTML dahil) miras kalan bir değer kalmasın diye TÜM
-    //    td/th'lere `top` AÇIKÇA yazılır. Dönüşüm html2canvas'tan ÖNCE.
+    //    hücre tepesine yapıştırıyor). V5'te künye + maddeler artık TABLO DEĞİL
+    //    (div satır + line-height ile dikey ortalama); kalan tek satırlık
+    //    bloklarda (üst/şerit/başlık/not/imza) içerik padding ile konumlanır.
+    //    Yine de iframe'de miras kalan bir değer kalmasın diye TÜM td/th'lere
+    //    `top` AÇIKÇA yazılır. Dönüşüm html2canvas'tan ÖNCE.
     if (yuksekKalite) {
       try {
         const idoc = iframe.contentDocument;
@@ -155,6 +158,13 @@ export async function pdfIndir(
           windowWidth: 794,
         });
 
+    // ⭐ ÖLÇÜLEN İÇERİK YÜKSEKLİĞİ (CSS px): .sayfa'nın gerçek kutusu.
+    //    html2canvas tuvali (scale 3) ile birlikte alınır; A4'ten büyükse
+    //    aşağıda oransal küçültme yapılır (damga/alt çizgi kesilmesin).
+    const olculenYuk = yuksekKalite
+      ? Math.max(kok.getBoundingClientRect().height || 0, kanvas.height / 3)
+      : 0;
+
     const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
@@ -179,8 +189,18 @@ export async function pdfIndir(
       const KENAR_PX = ((10 * 96) / 25.4) * olcek;
       const kullanilabilirW = tuval.width - KENAR_PX * 2;
       const kullanilabilirH = tuval.height - KENAR_PX * 2;
+      // ⭐ ÖLÇÜLEN YÜKSEKLİK GÜVENCESİ: içerik A4 yüksekliğini (1122.5px)
+      //    aşıyorsa oransal küçült — ASLA büyütme (Math.min(1, ...)).
+      //    Böylece uzun içerikte damga ve alt çizgiler sayfa kenarından
+      //    kesilmez, form tek sayfada kalır.
+      const a4Sinir = olculenYuk > A4_H ? A4_H / olculenYuk : 1;
       // içerik A4'ten büyükse oranı koruyarak küçült (tek sayfa garantisi)
-      const kucult = Math.min(1, kullanilabilirW / kanvas.width, kullanilabilirH / kanvas.height);
+      const kucult = Math.min(
+        1,
+        a4Sinir,
+        kullanilabilirW / kanvas.width,
+        kullanilabilirH / kanvas.height
+      );
       const w = Math.round(kanvas.width * kucult);
       const h = Math.round(kanvas.height * kucult);
       const x = Math.round((tuval.width - w) / 2);
