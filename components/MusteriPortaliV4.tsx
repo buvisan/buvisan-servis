@@ -18,7 +18,8 @@ import RandevuTakvimi, { tarihYaz as randevuTarihYaz } from "@/components/Randev
 import { teklifHtml, satisHtml } from "@/lib/formHtml";
 import { sozlesmeHtml } from "@/lib/sozlesmeHtml";
 import { servisFormuHtml } from "@/lib/servisFormuHtml";
-import { bakimFormuPdfIndir } from "@/lib/bakimFormuVeri";
+import { bakimFormHtmlVerisi } from "@/lib/bakimFormuVeri";
+import { bakimFormuPdfIndir } from "@/lib/bakimFormuPdf";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Loader2, LogOut, Wrench, RefreshCw, Send, MessageSquare, Plus, X,
@@ -610,7 +611,7 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
     }
   };
 
-  // 📋 BAKIM FORMU — A4 PDF (SQL 213: musteri_bakim_form_detay → lib/bakimFormuHtml)
+  // 📋 BAKIM FORMU — A4 VEKTÖREL PDF (SQL 213: musteri_bakim_form_detay → lib/bakimFormuPdf)
   //    Token doğrulaması RPC'nin içinde: müşteri YALNIZCA kendi formunu alabilir.
   //    Formda tutar / prim / KDV yok.
   const bakimFormuPdf = async (row: any) => {
@@ -618,7 +619,7 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
       setMesaj("⚠️ Bu form için PDF üretilemiyor.");
       return;
     }
-    if (formYuk) return;
+    if (formYuk) return;                       // çift tıklama koruması
     const anahtar = String(row.id);
     setFormYuk(anahtar);
     setMesaj("⏳ Bakım formu hazırlanıyor...");
@@ -637,16 +638,15 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
       const gun = String(detay?.tarih_iso || row?.tarih_iso || "").replace(/[^0-9]/g, "");
 
       await bakimFormuPdfIndir(
-        { ...row, ...detay, id: row.id },
-        null,
+        bakimFormHtmlVerisi({ ...row, ...detay, id: row.id }),
         {
-          baslik: "Periyodik Bakım Formu" + (detay?.tarih ? " · " + detay.tarih : ""),
+          kimlik: anahtar,
           dosyaAdi: ["bakim-formu", gun, kod || anahtar.slice(0, 6)].filter(Boolean).join("-"),
         }
       );
       setMesaj("");
-    } catch (e: any) {
-      setMesaj("❌ " + (e?.message || "PDF hatası"));
+    } catch {
+      setMesaj("❌ PDF oluşturulamadı. Lütfen tekrar deneyin.");
     } finally {
       setFormYuk(null);
     }
@@ -1439,7 +1439,7 @@ export default function MusteriPortaliV4({ baslangicToken }: { baslangicToken?: 
                             aria-label={"Bakım formunu görüntüle" + (f.tarih ? " · " + f.tarih : "")}
                             className="w-full mt-2 min-h-[42px] rounded-xl border border-teal-200 bg-teal-50/70 text-teal-700 text-[10px] font-black tracking-[0.06em] flex items-center justify-center gap-1.5 active:scale-[0.98] transition hover:bg-teal-100 disabled:opacity-60">
                             {formYuk === String(f.id)
-                              ? <><Loader2 size={13} className="animate-spin" /> FORM HAZIRLANIYOR</>
+                              ? <><Loader2 size={13} className="animate-spin" /> PDF HAZIRLANIYOR…</>
                               : <><FileText size={13} /> FORMU GÖRÜNTÜLE (PDF)</>}
                           </button>
                         </div>

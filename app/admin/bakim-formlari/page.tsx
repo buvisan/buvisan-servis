@@ -13,7 +13,8 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { yazdirVeyaPaylas } from "@/lib/yazdirPaylas";
 import { bakimFormuHtml } from "@/lib/formHtml";
-import { bakimFormuHtmlMetni, bakimFormuPdfIndir } from "@/lib/bakimFormuVeri";
+import { bakimFormHtmlVerisi, bakimFormuHtmlMetni } from "@/lib/bakimFormuVeri";
+import { bakimFormuPdfIndir } from "@/lib/bakimFormuPdf";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ClipboardList, Loader2, RefreshCw, ArrowLeft, X, Printer,
@@ -362,7 +363,7 @@ export default function BakimFormlariSayfasi() {
 // ----------------------------------------------------------------------------
 // PERİYODİK FORMLAR (SQL 212) — bakim_form · bakim_form_madde · bakim_form_sablon
 // Listeler: tarih · müşteri · makine/seri · personel · durum (TASLAK rozeti)
-// Butonlar: AÇ (A4 önizleme) · PDF (bakimFormuHtml + yazdirVeyaPaylas)
+// Butonlar: AÇ (A4 önizleme) · PDF (vektörel jsPDF — bakimFormuPdfIndir)
 // ⚠️ Bu formlarda TUTAR / KDV / prim YOK — kolon da yok.
 // ----------------------------------------------------------------------------
 function PeriyodikFormlar() {
@@ -374,6 +375,7 @@ function PeriyodikFormlar() {
   const [acik, setAcik] = useState<{ form: any; sablon: any; maddeler: any[] } | null>(null);
   const [acikYuk, setAcikYuk] = useState(false);
   const [pdfYuk, setPdfYuk] = useState<string | null>(null);
+  const [pdfHata, setPdfHata] = useState("");
 
   const getir = useCallback(async () => {
     setYukleniyor(true);
@@ -409,10 +411,11 @@ function PeriyodikFormlar() {
     } finally { setAcikYuk(false); }
   };
 
-  /** PDF — form + maddeler → A4 PDF (taslak formlar da indirilebilir) */
+  /** PDF — form + maddeler → VEKTÖREL A4 PDF (tek sayfa; taslak formlar da indirilebilir) */
   const pdf = async (f: any, hazirSablon?: any) => {
-    if (pdfYuk) return;
+    if (pdfYuk) return;                       // çift tıklama koruması
     setPdfYuk(f.id);
+    setPdfHata("");
     try {
       let maddeler: any[] | null = acik && acik.form?.id === f.id ? acik.maddeler : null;
       if (!maddeler || maddeler.length === 0) {
@@ -420,7 +423,10 @@ function PeriyodikFormlar() {
           .from("bakim_form_madde").select("*").eq("form_id", f.id).order("sira", { ascending: true });
         maddeler = (data || []) as any[];
       }
-      await bakimFormuPdfIndir({ ...f, maddeler }, hazirSablon || sablonlar[f.sablon_id] || null);
+      const sablon = hazirSablon || sablonlar[f.sablon_id] || null;
+      await bakimFormuPdfIndir(bakimFormHtmlVerisi({ ...f, maddeler }, sablon), { kimlik: f.id });
+    } catch {
+      setPdfHata("⚠️ PDF oluşturulamadı. Lütfen tekrar deneyin.");
     } finally { setPdfYuk(null); }
   };
 
@@ -453,6 +459,12 @@ function PeriyodikFormlar() {
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
           ⚠️ {hata}
           <p className="text-[10px] font-medium mt-1">→ SQL 212 (periyodik-bakim-formlari.sql) çalıştırıldı mı?</p>
+        </div>
+      )}
+
+      {pdfHata && (
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">
+          {pdfHata}
         </div>
       )}
 
@@ -539,7 +551,9 @@ function PeriyodikFormlar() {
                   </button>
                   <button onClick={() => pdf(f)} disabled={!!pdfYuk}
                     className="px-2.5 py-2 rounded-xl bg-teal-600 text-white text-[9px] font-black flex items-center gap-1 active:scale-95 transition disabled:opacity-60">
-                    {pdfYuk === f.id ? <Loader2 size={11} className="animate-spin" /> : <FileDown size={11} />} PDF
+                    {pdfYuk === f.id
+                      ? <><Loader2 size={11} className="animate-spin" /> PDF HAZIRLANIYOR…</>
+                      : <><FileDown size={11} /> PDF</>}
                   </button>
                 </div>
               </div>
@@ -566,7 +580,9 @@ function PeriyodikFormlar() {
                 <div className="flex gap-1.5 shrink-0">
                   <button onClick={() => pdf(acik.form, acik.sablon)} disabled={!!pdfYuk}
                     className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 px-3 py-2 rounded-xl text-[10px] font-black flex items-center gap-1.5 transition">
-                    {pdfYuk ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />} PDF
+                    {pdfYuk
+                      ? <><Loader2 size={13} className="animate-spin" /> PDF HAZIRLANIYOR…</>
+                      : <><FileDown size={13} /> PDF</>}
                   </button>
                   <button onClick={() => setAcik(null)} className="bg-slate-800 hover:bg-red-500 p-2 rounded-xl transition">
                     <X size={16} />

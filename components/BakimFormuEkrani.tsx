@@ -25,7 +25,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
-import { bakimFormuPdfIndir, bakimSaat, bakimTarihIso } from "@/lib/bakimFormuVeri";
+import { bakimFormHtmlVerisi, bakimSaat, bakimTarihIso } from "@/lib/bakimFormuVeri";
+import { bakimFormuPdfIndir } from "@/lib/bakimFormuPdf";
 import ImzaKanvasi from "@/components/ImzaKanvasi";
 import { motion } from "framer-motion";
 import {
@@ -330,14 +331,18 @@ export default function BakimFormuEkrani() {
     maddeler,
   });
 
+  /** TAMAMLA → vektörel PDF (tek sayfa). Hata fırlarsa ekran çökmez, uyarı gösterir. */
   const pdfIndir = async (kayit: any, hedefSablon: any) => {
+    if (pdfBekliyor) return;                    // çift tıklama koruması
     setPdfBekliyor(true);
+    setPdfUyarisi("");
     try {
-      const sonuc = await bakimFormuPdfIndir(kayit, hedefSablon);
-      if (sonuc === "hata") {
-        setPdfUyarisi("⚠️ PDF oluşturulamadı. Form kaydedildi; admin ekranından PDF alabilirsin.");
-      }
-      return sonuc;
+      const veri = bakimFormHtmlVerisi(kayit, hedefSablon);
+      await bakimFormuPdfIndir(veri, { kimlik: kayit?.id ?? null });
+      return true;
+    } catch {
+      setPdfUyarisi("⚠️ PDF oluşturulamadı. Form kaydedildi; admin ekranından PDF alabilirsin.");
+      return false;
     } finally {
       setPdfBekliyor(false);
     }
@@ -435,7 +440,7 @@ export default function BakimFormuEkrani() {
         </motion.div>
         <h1 className="mt-4 text-xl font-black text-slate-800">FORM TAMAMLANDI</h1>
         <p className="text-[12px] font-bold text-slate-500 mt-1 max-w-[280px] leading-relaxed">
-          Bakım formu kaydedildi ve PDF indirildi. Personel ekranına dönülüyor...
+          Bakım formu kaydedildi{pdfUyarisi ? "." : " ve PDF indirildi."} Personel ekranına dönülüyor...
         </p>
         {pdfUyarisi && (
           <p className="mt-3 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 max-w-[320px]">
@@ -446,7 +451,9 @@ export default function BakimFormuEkrani() {
           {sonPdf && (
             <button onClick={() => pdfIndir(sonPdf.kayit, sonPdf.sablon)} disabled={pdfBekliyor}
               className="w-full min-h-[46px] rounded-xl bg-white border border-slate-300 text-slate-700 text-[11px] font-black flex items-center justify-center gap-1.5 disabled:opacity-60">
-              {pdfBekliyor ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} PDF'İ TEKRAR İNDİR
+              {pdfBekliyor
+                ? <><Loader2 size={14} className="animate-spin" /> PDF HAZIRLANIYOR…</>
+                : <><FileDown size={14} /> PDF'İ TEKRAR İNDİR</>}
             </button>
           )}
           <button onClick={() => router.push("/personel")}
@@ -689,7 +696,9 @@ export default function BakimFormuEkrani() {
             <button type="button" disabled={pdfBekliyor}
               onClick={() => { const k = pdfKaydi(formId, "tamamlandi"); pdfIndir(k, sablon); }}
               className="min-h-[46px] rounded-xl border border-slate-300 bg-white text-slate-700 text-[11px] font-black flex items-center justify-center gap-1.5 disabled:opacity-60">
-              {pdfBekliyor ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} PDF İNDİR
+              {pdfBekliyor
+                ? <><Loader2 size={14} className="animate-spin" /> PDF HAZIRLANIYOR…</>
+                : <><FileDown size={14} /> PDF İNDİR</>}
             </button>
           ) : (
             <button type="button" disabled={kaydediliyor !== null}

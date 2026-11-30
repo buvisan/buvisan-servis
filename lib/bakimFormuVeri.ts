@@ -2,15 +2,19 @@
 // BUVİSAN — PERİYODİK BAKIM FORMU VERİSİ 📋
 // ----------------------------------------------------------------------------
 //  TEK YERDEN EŞLEME: veritabanı satırı (bakim_form + bakim_form_madde) veya
-//  müşteri portalı RPC json'u → bakimFormuHtml() girdisi.
+//  müşteri portalı RPC json'u → BakimFormuVeri (ekran önizlemesi + PDF girdisi).
 //
 //    • bakimFormHtmlVerisi(kayit, sablon) → BakimFormuVeri
-//    • bakimFormuPdfIndir(kayit, sablon)  → gerçek PDF (olmazsa yazdır)
+//    • bakimFormuHtmlMetni(kayit, sablon) → A4 HTML (SADECE ekran önizlemesi)
 //
 //  KULLANAN EKRANLAR
-//    1) Personel doldurma  → app/personel/bakim-formu
+//    1) Personel doldurma  → components/BakimFormuEkrani
 //    2) Admin listesi      → app/admin/bakim-formlari ("PERİYODİK FORMLAR")
 //    3) Müşteri portalı    → components/MusteriPortaliV4 (BAKIM FORMLARIM)
+//
+//  PDF: html2canvas / yazdirVeyaPaylas YOLU YOK. Ekranlar veriyi burada
+//  hazırlar ve `lib/bakimFormuPdf.ts::bakimFormuPdfIndir(veri)` çağırır
+//  (vektörel jsPDF, A4 tek sayfa, Roboto gömülü).
 //
 //  ⚠️ Tutar / prim / KDV YOK — bu formlarda para alanı basılmaz.
 //  ⚠️ lib/bakimFormuHtml.ts imzası DEĞİŞMEZ; burada sadece veri hazırlanır.
@@ -19,7 +23,6 @@
 // ----------------------------------------------------------------------------
 
 import { bakimFormuHtml, type BakimFormuVeri } from "@/lib/bakimFormuHtml";
-import { yazdirVeyaPaylas } from "@/lib/yazdirPaylas";
 
 /** Görünen metin (obje/dizi gelirse boş — PDF'e [object Object] basılmasın) */
 const metin = (v: unknown): string => {
@@ -122,37 +125,10 @@ export function bakimFormHtmlVerisi(kayit: any = {}, sablon?: any | null): Bakim
   };
 }
 
-/** Form → A4 HTML (admin önizlemesi, portal, PDF — hepsi aynı çıktı) */
+/** Form → A4 HTML (SADECE ekran önizlemesi — PDF için bakimFormuPdfIndir) */
 export function bakimFormuHtmlMetni(kayit: any, sablon?: any | null): string {
   return bakimFormuHtml(bakimFormHtmlVerisi(kayit, sablon));
 }
 
-/** A4 formu → gerçek PDF (başarısızsa yazdırma penceresi) */
-export async function bakimFormuPdfIndir(
-  kayit: any,
-  sablon?: any | null,
-  secenek: { baslik?: string; dosyaAdi?: string } = {}
-): Promise<"pdf" | "yazdir" | "hata"> {
-  const veri = bakimFormHtmlVerisi(kayit, sablon);
-  const html = bakimFormuHtml(veri);
-
-  const gun = String(veri.kontrolTarihi || "").replace(/[^0-9]/g, "").slice(0, 8);
-  const kisa = String((kayit && (kayit.id || kayit.form_id)) || "")
-    .replace(/[^0-9A-Za-z]/g, "")
-    .slice(0, 6)
-    .toLowerCase();
-  const dosyaAdi =
-    secenek.dosyaAdi || ["bakim-formu", gun, kisa].filter(Boolean).join("-");
-
-  return yazdirVeyaPaylas(html, {
-    baslik:
-      secenek.baslik ||
-      ["Periyodik Bakım Formu", metin(veri.formAdi), metin(veri.seri)]
-        .filter(Boolean)
-        .join(" · "),
-    dosyaAdi,
-    // ⭐ Bakım formu: scale 3 PNG raster → A4'e tam sayfa (çizgi/yazı kayması yok).
-    //    Diğer belgeler (teklif, servis formu...) varsayılan yolu kullanmaya devam eder.
-    yuksekKalite: true,
-  });
-}
+// ⚠️ PDF üretimi burada DEĞİL: `lib/bakimFormuPdf.ts` (vektörel jsPDF, tek sayfa).
+//    Ekranlar: bakimFormuPdfIndir(bakimFormHtmlVerisi(kayit, sablon), secenek).
