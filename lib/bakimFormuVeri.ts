@@ -46,6 +46,36 @@ const nesne = (v: unknown): Record<string, unknown> => {
   }
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  KÜNYE ALAN ADI GERİYE UYUMLULUĞU (SQL 215)
+//    Eski şablonlarda doldurulmuş formlarda eski anahtarlar kalabilir
+//    (migration henüz çalışmamış / eski kayıt). GÖSTERİMDE yeni etiketin
+//    altında görünsün: eski anahtar → yeni etiket ALIAS'ı eklenir.
+//    • Eski anahtar SİLİNMEZ → 215 öncesi eski şablon da bozulmaz.
+//    • Yeni anahtar doluysa o kazanır (migration sonrası veri esas).
+//    • Kaldırılan MOTOR gösterilmez (yeni şablonda alan yok); KW değeri ise
+//      KALDIRMA MOTOR KW henüz boşsa oraya taşınır (SQL 215 ile aynı kural).
+// ─────────────────────────────────────────────────────────────────────────────
+const KUNYE_ESKI_ADLAR: Record<string, string> = {
+  "KALDIRMA GRUBU": "KALDIRMA MOTOR KW",
+  "KEDİ YÜRÜTME GRUBU": "KEDİ YÜRÜTME MOTOR KW",
+  "KÖPRÜ YÜRÜTME GRUBU": "KÖPRÜ YÜRÜTME MOTOR KW",
+  "REDÜKTÖR GRUBU": "REDÜKTÖR KW",
+  KW: "KALDIRMA MOTOR KW",
+};
+
+function kunyeGeriUyumlu(v: unknown): Record<string, unknown> {
+  const k = nesne(v);
+  const sonuc: Record<string, unknown> = { ...k };
+  for (const [eski, yeni] of Object.entries(KUNYE_ESKI_ADLAR)) {
+    const mevcut = sonuc[yeni];
+    if ((mevcut === undefined || mevcut === null || mevcut === "") && k[eski] !== undefined) {
+      sonuc[yeni] = k[eski];
+    }
+  }
+  return sonuc;
+}
+
 /**
  * Tarihi 'YYYY-MM-DD' biçimine getirir (input[type=date] ve karşılaştırma için).
  * '27.11.2026' → '2026-11-27' · '2026-11-27T10:00' → '2026-11-27' · anlaşılmazsa "".
@@ -112,7 +142,7 @@ export function bakimFormHtmlVerisi(kayit: any = {}, sablon?: any | null): Bakim
     // Makine bilgisi formun altına ek satır olarak basılır (sabit künye listesi yok)
     firmaEk: makine ? [{ etiket: "MAKİNE", deger: makine }] : [],
     alanlar,
-    kunye: nesne(f.kunye),
+    kunye: kunyeGeriUyumlu(f.kunye),
     maddeler,
     notlar: metin(f.notlar),
     kontrolEdenAd: metin(f.kontrol_eden_ad) || metin(f.personel),

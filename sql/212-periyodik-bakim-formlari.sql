@@ -121,7 +121,7 @@ create table if not exists public.bakim_form (
 comment on table public.bakim_form is
   'Doldurulmuş periyodik bakım formu — TUTAR YOK; künye etiket→değer jsonb';
 comment on column public.bakim_form.kunye is
-  'Künye değerleri: {"KAPASİTE":"10 ton","KALDIRMA GRUBU":"M5", ...}';
+  'Künye değerleri: {"KAPASİTE":"10 ton","KALDIRMA MOTOR KW":"4 kW", ...}';
 comment on column public.bakim_form.kontrol_eden_imza is
   'İmza: data-URI görsel veya yazılı ad (şablon ikisini de basar)';
 comment on column public.bakim_form.sablon_versiyon is
@@ -210,11 +210,10 @@ values (
   true,
   '[
     {"etiket":"KAPASİTE","tip":"text","satir":1},
-    {"etiket":"KALDIRMA GRUBU","tip":"text","satir":1},
-    {"etiket":"KEDİ YÜRÜTME GRUBU","tip":"text","satir":1},
-    {"etiket":"KÖPRÜ YÜRÜTME GRUBU","tip":"text","satir":1},
+    {"etiket":"KALDIRMA MOTOR KW","tip":"text","satir":1},
+    {"etiket":"KEDİ YÜRÜTME MOTOR KW","tip":"text","satir":1},
+    {"etiket":"KÖPRÜ YÜRÜTME MOTOR KW","tip":"text","satir":1},
     {"etiket":"HALAT/ZİNCİR ÇAPI","tip":"text","satir":2},
-    {"etiket":"MOTOR","tip":"text","satir":2},
     {"etiket":"HALAT BOYU","tip":"text","satir":3},
     {"etiket":"REDÜKTÖR","tip":"text","satir":3},
     {"etiket":"KALDIRMA YÜKSEKLİĞİ","tip":"text","satir":4},
@@ -237,11 +236,10 @@ values (
   true,
   '[
     {"etiket":"KAPASİTE","tip":"text","satir":1},
-    {"etiket":"KALDIRMA GRUBU","tip":"text","satir":1},
-    {"etiket":"REDÜKTÖR GRUBU","tip":"text","satir":1},
+    {"etiket":"KALDIRMA MOTOR KW","tip":"text","satir":1},
+    {"etiket":"REDÜKTÖR KW","tip":"text","satir":1},
     {"etiket":"BULUNDUĞU YER","tip":"text","satir":1},
     {"etiket":"HALAT ÇAPI","tip":"text","satir":2},
-    {"etiket":"KW","tip":"text","satir":2},
     {"etiket":"DONAM SAYISI","tip":"text","satir":2},
     {"etiket":"HALAT BOYU","tip":"text","satir":3},
     {"etiket":"MARKA","tip":"text","satir":3},

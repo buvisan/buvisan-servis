@@ -127,11 +127,10 @@ const ILETISIM: string[] = [
 /** VİNÇ — künye satırları (lib/bakimFormuHtml.ts ile aynı sıra). */
 const VINC_ALANLARI: BakimFormuAlani[] = [
   { etiket: "KAPASİTE", tip: "text", satir: 1 },
-  { etiket: "KALDIRMA GRUBU", tip: "text", satir: 1 },
-  { etiket: "KEDİ YÜRÜTME GRUBU", tip: "text", satir: 1 },
-  { etiket: "KÖPRÜ YÜRÜTME GRUBU", tip: "text", satir: 1 },
+  { etiket: "KALDIRMA MOTOR KW", tip: "text", satir: 1 },
+  { etiket: "KEDİ YÜRÜTME MOTOR KW", tip: "text", satir: 1 },
+  { etiket: "KÖPRÜ YÜRÜTME MOTOR KW", tip: "text", satir: 1 },
   { etiket: "HALAT/ZİNCİR ÇAPI", tip: "text", satir: 2 },
-  { etiket: "MOTOR", tip: "text", satir: 2 },
   { etiket: "HALAT BOYU", tip: "text", satir: 3 },
   { etiket: "REDÜKTÖR", tip: "text", satir: 3 },
   { etiket: "KALDIRMA YÜKSEKLİĞİ", tip: "text", satir: 4 },
@@ -144,11 +143,10 @@ const VINC_ALANLARI: BakimFormuAlani[] = [
 /** YÜK PLATFORMU — künye satırları (lib/bakimFormuHtml.ts ile aynı sıra). */
 const YUK_ALANLARI: BakimFormuAlani[] = [
   { etiket: "KAPASİTE", tip: "text", satir: 1 },
-  { etiket: "KALDIRMA GRUBU", tip: "text", satir: 1 },
-  { etiket: "REDÜKTÖR GRUBU", tip: "text", satir: 1 },
+  { etiket: "KALDIRMA MOTOR KW", tip: "text", satir: 1 },
+  { etiket: "REDÜKTÖR KW", tip: "text", satir: 1 },
   { etiket: "BULUNDUĞU YER", tip: "text", satir: 1 },
   { etiket: "HALAT ÇAPI", tip: "text", satir: 2 },
-  { etiket: "KW", tip: "text", satir: 2 },
   { etiket: "DONAM SAYISI", tip: "text", satir: 2 },
   { etiket: "HALAT BOYU", tip: "text", satir: 3 },
   { etiket: "MARKA", tip: "text", satir: 3 },

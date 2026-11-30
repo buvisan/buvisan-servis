@@ -212,5 +212,6 @@
   "211-personel-karlilik.sql",
   "212-periyodik-bakim-formlari.sql",
   "213-musteri-bakim-formlari.sql",
-  "214-bakim-form-imza.sql"
+  "214-bakim-form-imza.sql",
+  "215-bakim-form-alan-adlari.sql"
 ]
