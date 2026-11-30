@@ -1,10 +1,11 @@
 // ----------------------------------------------------------------------------
-// BUVİSAN - PDF + YAZDIR 📄 (V7 — sabit genişlik + nowrap raster)
+// BUVİSAN - PDF + YAZDIR 📄 (V8 — mutlak koordinatlı ızgara, sabit raster)
 // Girdi: TAM HTML dokümanı (kendi <style>'ı var, Tailwind yok)
 // Çıktı: gerçek PDF indir; olmazsa yazdırma penceresi
-// V7: yüksek kalite yolunda iframe 800×1200, html2canvas windowWidth=718
-//     (form gövdesi) ve windowHeight=ÖLÇÜLEN içerik. Böylece dar viewport'ta
-//     (mobil 300-360px) tablo 300px'e sıkışmıyor; raster her cihazda aynı.
+// V8: form tarafı tamamen `position:absolute` (bkz. lib/bakimFormuHtml.ts).
+//     Burada iframe 800×1240, html2canvas windowWidth=718 / windowHeight=1240:
+//     klon pencere hangi cihazda olursa olsun 718px'lik tuval kurulur, her
+//     hücre mutlak koordinatlı olduğu için kolon kayması imkânsızdır.
 // V5: bakım formu künye + maddeleri satır layout'una geçti; burada raster
 //     sonrası ÖLÇÜLEN yükseklik > A4 ise oransal küçültme yapılır.
 // ----------------------------------------------------------------------------
@@ -34,10 +35,10 @@ async function gorselleriBekle(kok: HTMLElement): Promise<void> {
   );
 }
 
-/** Yüksek kalite (bakım formu) sabitleri — V7 dar viewport collapse fix. */
+/** Yüksek kalite (bakım formu) sabitleri — V8 mutlak ızgara (sabit raster). */
 const FORM_W = 718;        // form gövdesi (≈190mm @96dpi)
-const FORM_IFRAME_W = 800; // 718 + 2×41px pay (dar viewport'ta bile tablo sığar)
-const FORM_IFRAME_H = 1200;
+const FORM_IFRAME_W = 800; // 718 + 2×41px pay (klon penceresi asla daralmaz)
+const FORM_IFRAME_H = 1240; // V8: html2canvas windowHeight ile AYNI
 
 /** Tam HTML'i gizli iframe'e yaz */
 function iframeKur(html: string, yuksekKalite = false): { iframe: HTMLIFrameElement; kok: HTMLElement } {
@@ -125,23 +126,10 @@ export async function pdfIndir(
       );
     }
 
-    // ⭐ RASTER ÖNCESİ vertical-align GÜVENCESİ (yüksek kalite):
-    //    html2canvas tablo hücrelerinde `vertical-align`ı uygulamıyor (metni
-    //    hücre tepesine yapıştırıyor). V7 tablo layout'unda hücre içeriği
-    //    padding ile konumlanır; yine de iframe'de miras kalan bir değer
-    //    kalmasın diye TÜM td/th'lere `top` AÇIKÇA yazılır.
-    //    Dönüşüm html2canvas'tan ÖNCE.
-    if (yuksekKalite) {
-      try {
-        const idoc = iframe.contentDocument;
-        if (idoc) {
-          const hucreler = idoc.querySelectorAll("td, th");
-          for (let i = 0; i < hucreler.length; i++) {
-            (hucreler[i] as HTMLElement).style.verticalAlign = "top";
-          }
-        }
-      } catch { /* yoksay */ }
-    }
+    // ⭐ V8: RASTER ÖNCESİ HÜCRE GÜVENCESİ GEREKMİYOR.
+    //    Form tamamen `position:absolute` + sabit px; tablo hücresi,
+    //    vertical-align, satır sarma YOK → html2canvas'ın tablo hücresini
+    //    yanlış çizmesi sınıfı hatalar bu şablon için ortadan kalktı.
 
     // html2canvas icin gorunur yap
     iframe.style.left = "0";
@@ -151,11 +139,10 @@ export async function pdfIndir(
 
     const html2canvas = (await import("html2canvas")).default;
     // ⭐ YÜKSEK KALİTE (bakım formu): scale 3 → ~300 dpi raster, PNG çıktı.
-    //    V7: windowWidth SABİT 718 (form gövdesi), windowHeight ÖLÇÜLEN içerik.
-    //    Böylece html2canvas klonu hangi cihaz/viewport'ta olursa olsun aynı
-    //    718px yerleşimi kurar; tablo daralmaz, hücreler alt satıra kaymaz.
-    const olculenIcerikYuk = Math.ceil(kok.getBoundingClientRect().height || 0) + 2;
-    const rasterYuk = Math.max(FORM_IFRAME_H, olculenIcerikYuk);
+    //    V8: windowWidth = 718 (form gövdesi), windowHeight = 1240 (sabit).
+    //    Form tamamen mutlak koordinatlı olduğu için klon penceresinin
+    //    genişliği yerleşimi etkilemez; yine de 718/1240 çivilenir ki
+    //    html2canvas'ın kendi kırpma/ölçüm hesabı her cihazda aynı olsun.
     const kanvas = yuksekKalite
       ? await html2canvas(kok, {
           scale: 3,
@@ -164,7 +151,7 @@ export async function pdfIndir(
           logging: false,
           imageTimeout: 0,
           windowWidth: FORM_W,
-          windowHeight: rasterYuk,
+          windowHeight: FORM_IFRAME_H,
           scrollX: 0,
           scrollY: 0,
         })
