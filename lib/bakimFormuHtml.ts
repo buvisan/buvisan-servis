@@ -1,24 +1,34 @@
 // ----------------------------------------------------------------------------
-// BUVİSAN — PERİYODİK BAKIM FORMU (A4 DİKEY) · V6
+// BUVİSAN — PERİYODİK BAKIM FORMU (A4 DİKEY) · V7
 // ----------------------------------------------------------------------------
 //  KAYNAK (tek doğruluk kaynağı): docs/periyodik-bakim-formlari.md
 //    • VİNÇ PERİYODİK BAKIM FORMU              (4 grup / 32 madde)
 //    • YÜK PLATFORMU PERİYODİK BAKIM FORMU     (6 grup / 32 madde)
 //
+//  V7 — DAR VIEWPORT COLLAPSE FIX (canlı PDF'te tablo 300px'e sıkışıyordu):
+//    1) SABİT GENİŞLİK, min-width ile ÇİVİLENDİ: html/body/.sayfa/table hepsi
+//       `width:718px; min-width:718px`. Viewport 300px olsa da tablo 718px'in
+//       altına İNEMEZ; yüzde/shrink-to-fit hesabı devre dışı.
+//    2) SATIRDA `white-space:nowrap`: hücreler ASLA alt satıra kaymaz; metin
+//       hücresi tek satır (kırpma yok: overflow:visible / text-overflow:clip).
+//       Sarma yalnızca serbest metinlerde: madde notu, NOT kutusu.
+//    3) KOMPAKT DİKEY ÖLÇÜ: 32 madde satırı 18.0px + başlık/alt bloklar →
+//       toplam ≈1046px (A4'ün 10mm kenarlı 1046.9px sınırı). Böylece PDF
+//       yükseklikten değil GENİŞLİKTEN ölçeklenir → 190mm tam gövde, ~10mm
+//       dengeli kenar boşluğu, tek sayfa.
+//
 //  V6 — GÖRSEL KATMAN (kırpılma sınıfı hataların kökü kurutuldu):
-//    1) SATIR YÜKSEKLİĞİ ARTIK SABİT DEĞİL: `height:auto; min-height:23px`.
-//       html2canvas + Chrome aynı akışı kullanır; metin hiçbir zaman sabit bir
-//       kutunun altına sıkışmaz. Hücre içi nefes: 3.5px 7px 4.5px.
-//    2) `overflow:hidden` METİN HÜCRELERİNDE YOK. Uzun metin satırı büyütür
-//       (`word-break:normal; white-space:normal`) — ş/ğ/ç/j kuyrukları kesilmez.
-//    3) `line-height:1.45` (unitless). Sabit px satır aralığı yok.
+//    1) SATIR YÜKSEKLİĞİ İÇERİĞE GÖRE: `height:auto; min-height:18.2px`.
+//       html2canvas + Chrome aynı akışı kullanır; metin sabit kutuya sıkışmaz.
+//    2) `overflow:hidden` METİN HÜCRELERİNDE YOK (V7'de `overflow:visible`).
+//    3) `line-height:1.18` (unitless). Sabit px satır aralığı yok.
 //    4) TİPOGRAFİ ÖLÇEĞİ: madde 10.5px · künye etiketi 8px uppercase
 //       letter-spacing .04em #475569 · künye değeri 10.5px bold #0f172a ·
 //       form adı 13px letter-spacing .06em · tablo başlığı 8px uppercase #334155.
 //    5) NUMARA KOLONU: madde metnine "1." gömülmez; ayrı 22px hücre,
 //       sağa yaslı kolon, 8.5px bold #94a3b8. Metin kolonu hep aynı hizada başlar.
 //    6) ✓ / ✕ FONT DEĞİL, SVG: yeşil #15803d / kırmızı #b91c1c, stroke 2px,
-//       11×11, hücre ortasında (6px / notlu satırda 14px üst nefes).
+//       11×11, hücre ortasında (3.6px üst nefes; notlu satırda da madde hizası).
 //    7) IZGARA: dış çerçeve 1.2px #0f172a · iç çizgiler 0.8px #94a3b8.
 //       Yazı ile çizgi arası padding + yarım satır aralığı ile ≥2px garanti.
 //
@@ -48,11 +58,11 @@ const VARSAYILAN_SITE = "https://servis.buvisan.com";
 /** Logo dosyası (public/) — kırpılmış turuncu marka bloğu, beyaz zeminli PNG. */
 const LOGO_YOLU = "/bakim-form-logo.png";
 
-/** V6 sürüm damgası — PDF'te alt kutunun sağ altında 6.5px basılır. */
-const SURUM = "2026-11-30-V6";
+/** V7 sürüm damgası — PDF'te alt kutunun sağ altında 6.5px basılır. */
+const SURUM = "2026-11-30-V7";
 
 /** HTML başındaki build işareti (hangi şablonun ürettiği anlaşılsın). */
-const BUILD_ISARETI = "<!-- BAKIM-FORM-V6 -->";
+const BUILD_ISARETI = "<!-- BAKIM-FORM-V7 -->";
 
 const SERIT_METNI =
   "BUVİSAN BİR ZM METAL MAK. İML. SAN. VE TİC. LTD. ŞTİ. MARKASIDIR";
@@ -72,8 +82,10 @@ const ILETISIM: string[] = [
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ÖLÇÜLER (px) — tek yerden yönetilir.
-//  Madde satırı iç yüksekliği = 3.5 + 10.5×1.45 + 4.5 = 23.225px (≥ min 23).
-//  Notlu satır = 23.225 + 2 + 9.5×1.45 = 39.0px.
+//  Madde satırı iç yüksekliği = 2.5 + 10.5×1.18 + 3.1 = 17.99px (≥ min 18.0).
+//  Notlu satır = 17.99 + 1.5 + 9×1.25 = 30.74px (≥ min 31).
+//  Tüm bölümler toplamı ≈1046px ≤ A4'ün 10mm kenarlı 1046.9px sınırı:
+//  PDF GENİŞLİKTEN ölçeklenir (190mm), yükseklikten küçültülmez.
 // ─────────────────────────────────────────────────────────────────────────────
 /** .sayfa iç genişliği (≈190mm @96dpi) */
 const SAYFA_W = 718;
@@ -86,9 +98,9 @@ const SEC_W = 74;
 /** Madde metni kolonu */
 const MADDE_W = SAYFA_W - GRUP_W - NO_W - SEC_W * 2; // 484
 /** Madde satırı iç yüksekliği (border hariç) */
-const SATIR_IC = 3.5 + 10.5 * 1.45 + 4.5; // 23.225
+const SATIR_IC = 2.5 + 10.5 * 1.18 + 3.1; // 17.99
 /** Notlu madde satırı iç yüksekliği (border hariç) */
-const NOT_SATIR_IC = SATIR_IC + 2 + 9.5 * 1.45; // 39.0
+const NOT_SATIR_IC = SATIR_IC + 1.5 + 9 * 1.25; // 30.74
 /** İç çizgi (px) — tüm ızgara */
 const CIZGI = 0.8;
 /** Dış çerçeve (px) */
@@ -188,13 +200,21 @@ const css = `
 
   @page { size: A4 portrait; margin: 38px; }
 
-  html, body { background: #fff; }
+  /* ───── V7 · SABİT GENİŞLİK ─────
+     html/body/.sayfa/table: 718px + min-width:718px. Dar viewport'ta (ör.
+     html2canvas'ın 300px'lik klon penceresi) yüzde/shrink-to-fit hesabı
+     çalışmaz: tablo 718px'in altına inemez, hücreler alt satıra kayamaz. */
+  html, body {
+    width: 718px;
+    min-width: 718px;
+    background: #fff;
+  }
   body {
     margin: 0;
     padding: 0;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 10.5px;
-    line-height: 1.45;
+    line-height: 1.2;
     color: #0f172a;
     background: #fff;
     -webkit-font-smoothing: antialiased;
@@ -203,7 +223,13 @@ const css = `
   }
 
   /* A4 dikey gövde: 718px (≈190mm @96dpi). transform / zoom YOK. */
-  .sayfa { width: 718px; margin: 0 auto; background: #fff; }
+  .sayfa {
+    width: 718px;
+    min-width: 718px;
+    margin: 0 auto;
+    background: #fff;
+    overflow: visible;
+  }
 
   /* ───── IZGARA TEMELİ ─────
      border-collapse:separate → html2canvas hücre çizgilerini tek tek basar
@@ -211,6 +237,7 @@ const css = `
      border'ı; komşu hücreye border-left VERİLMEZ → çift çizgi olmaz. */
   table.izgara {
     width: 718px;
+    min-width: 718px;
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
@@ -220,6 +247,9 @@ const css = `
     vertical-align: top;   /* html2canvas zaten top kabul eder → raster = tarayıcı */
     font-weight: normal;
   }
+  /* V7: satır ASLA sarmaz — hücrelerin alt satıra kayması imkânsız.
+     Sarma izni yalnızca .m-not / .not-metin (serbest metin) için aşağıda. */
+  table.izgara tr { white-space: nowrap; }
   .cerceve-sol { border-left: ${DIS_CIZGI}px solid #0f172a; }
   .cerceve-sag { border-right: ${DIS_CIZGI}px solid #0f172a; }
   .cerceve-ust { border-top: ${DIS_CIZGI}px solid #0f172a; }
@@ -228,25 +258,28 @@ const css = `
   .dikey { border-right: ${CIZGI}px solid #94a3b8; }
 
   /* ───── İÇERİK BLOĞU (her hücrede) ─────
-     min-height + padding: satır yüksekliği içeriğe göre büyür, metin asla
-     çizgiye sıkışmaz. height YOK. line-height unitless 1.45. */
+     V7: satır içi 18.0px (2.5 + 10.5×1.18 + 3.1). Metin TEK SATIR:
+     white-space:nowrap + overflow:visible + text-overflow:clip → kırpma YOK,
+     sarma YOK. Sarma yalnız .m-not / .not-metin'de (aşağıda). */
   .h {
     height: auto;
-    padding: 3.5px 7px 4.5px;
-    min-height: 23px;
-    line-height: 1.45;
+    padding: 2.5px 7px 3.1px;
+    min-height: 18px;
+    line-height: 1.18;
     font-size: 10.5px;
     color: #0f172a;
     word-break: normal;
-    white-space: normal;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
   }
   /* künye / imza etiketi: 8px uppercase, taban çizgisi değerle aynı */
   .h-et {
     height: auto;
-    padding: 6.5px 7px 4.5px;
-    min-height: 23px;
+    padding: 5px 7px 3px;
+    min-height: 20px;
     font-size: 8px;
-    line-height: 1.45;
+    line-height: 1.2;
     font-weight: 700;
     letter-spacing: 0.04em;
     color: #475569;
@@ -256,20 +289,21 @@ const css = `
     font-size: 10.5px;
     font-weight: 700;
     color: #0f172a;
+    white-space: nowrap;
   }
 
   /* ───── ÜST: turuncu buvisan marka bloğu (tek <img>) · firma künyesi ───── */
   .ust td { border-bottom: ${CIZGI}px solid #94a3b8; }
   .ust-logo { width: 214px; }
-  .logo { display: block; height: 40px; width: auto; margin: 3px 0 4px 7px; }
+  .logo { display: block; height: 36px; width: auto; margin: 2px 0 2px 7px; }
   .ust-kunye { text-align: right; }
-  .ust-kunye-ic { padding: 4px 8px 4px 12px; }
+  .ust-kunye-ic { padding: 3px 8px 3px 12px; }
   .ust-kunye .f-ad {
     font-size: 9.8px; font-weight: 700; letter-spacing: 0.02em;
-    line-height: 1.45; color: #0f172a; white-space: nowrap;
+    line-height: 1.2; color: #0f172a; white-space: nowrap;
   }
   .ust-kunye .f-alt {
-    font-size: 8.1px; font-weight: 400; line-height: 1.45; color: #334155;
+    font-size: 8.1px; font-weight: 400; line-height: 1.2; color: #334155;
     white-space: nowrap;
   }
 
@@ -279,11 +313,12 @@ const css = `
     border-bottom: ${CIZGI}px solid #94a3b8;
   }
   .serit-metin {
-    padding: 5.5px 8px 5px;
+    padding: 4px 8px 3.5px;
     font-size: 9px; font-weight: 700; letter-spacing: 0.03em;
-    line-height: 1.45; color: #0f172a; min-height: 25px;
+    line-height: 1.2; color: #0f172a; min-height: 22px;
+    white-space: nowrap;
   }
-  .s-alan { padding: 2.5px 8px; min-height: 25px; text-align: right; white-space: nowrap; }
+  .s-alan { padding: 2px 8px; min-height: 22px; text-align: right; white-space: nowrap; }
   .s-et {
     display: inline-block; vertical-align: middle;
     font-size: 8px; font-weight: 700; letter-spacing: 0.04em; color: #0f172a;
@@ -291,54 +326,55 @@ const css = `
   }
   .s-kutu {
     display: inline-block; vertical-align: middle;
-    min-height: 20px; padding: 2.5px 8px 2px;
+    min-height: 18px; padding: 1.5px 8px;
     background: #fff; border: ${DIS_CIZGI}px solid #0f172a;
-    font-size: 10px; font-weight: 700; line-height: 1.45; color: #0f172a;
+    font-size: 9.5px; font-weight: 700; line-height: 1.2; color: #0f172a;
     white-space: nowrap;
   }
   .s-kutu.bos { color: #94a3b8; }
 
-  /* ───── BAŞLIK: MARKASI · FORM ADI · KODU (tek satır, min 32px) ───── */
+  /* ───── BAŞLIK: MARKASI · FORM ADI · KODU (tek satır, 27px) ───── */
   .baslik td { border-bottom: ${CIZGI}px solid #94a3b8; }
   .bas-et {
     height: auto;
-    padding: 11.5px 6px 8.9px;
-    min-height: 32px;
+    padding: 6px 6px 5px;
+    min-height: 27px;
     font-size: 8px; font-weight: 700; letter-spacing: 0.04em;
-    line-height: 1.45; color: #475569; white-space: nowrap;
+    line-height: 1.2; color: #475569; white-space: nowrap;
   }
   .bas-deger {
     height: auto;
-    padding: 8.4px 7px;
-    min-height: 32px;
-    font-size: 10.5px; font-weight: 700; line-height: 1.45; color: #0f172a;
+    padding: 5px 7px;
+    min-height: 27px;
+    font-size: 10.5px; font-weight: 700; line-height: 1.2; color: #0f172a;
     white-space: nowrap;
   }
   .bas-ad {
     height: auto;
-    padding: 6.5px 6px 6.6px;
-    min-height: 32px;
-    font-size: 13px; font-weight: 700; letter-spacing: 0.06em;
-    line-height: 1.45; color: #0f172a; text-align: center; white-space: nowrap;
+    padding: 4.5px 6px;
+    min-height: 27px;
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em;
+    line-height: 1.2; color: #0f172a; text-align: center; white-space: nowrap;
   }
 
   /* ───── FİRMA BİLGİLERİ ───── */
   .fb td { border-bottom: ${CIZGI}px solid #94a3b8; }
   .fb-et {
-    padding: 6.5px 7px 4.5px;
-    min-height: 23px;
+    padding: 4.5px 7px 3px;
+    min-height: 20px;
     font-size: 8px; font-weight: 700; letter-spacing: 0.04em;
-    line-height: 1.45; color: #475569; white-space: nowrap;
+    line-height: 1.2; color: #475569; white-space: nowrap;
   }
   .fb-deger {
-    padding: 3.5px 7px 4.5px;
-    min-height: 23px;
-    font-size: 10.5px; font-weight: 700; line-height: 1.45; color: #0f172a;
+    padding: 2.5px 7px 3.3px;
+    min-height: 20px;
+    font-size: 10.5px; font-weight: 700; line-height: 1.18; color: #0f172a;
+    white-space: nowrap;
   }
 
   /* ───── KÜNYE (4 satır) ───── */
   .k-satir td { border-bottom: ${CIZGI}px solid #94a3b8; }
-  .k-onay { padding: 4.5px 4px 4px; min-height: 23px; text-align: center; white-space: nowrap; }
+  .k-onay { padding: 3px 4px 2.5px; min-height: 20px; text-align: center; white-space: nowrap; }
   .k-onay-et {
     display: inline-block; vertical-align: middle;
     font-size: 7.5px; font-weight: 700; letter-spacing: 0.04em; color: #334155;
@@ -354,11 +390,11 @@ const css = `
     background: #f8fafc;
     border-bottom: ${CIZGI}px solid #94a3b8;
     font-size: 8px; font-weight: 700; letter-spacing: 0.05em;
-    line-height: 1.45; color: #334155; text-align: center;
+    line-height: 1.2; color: #334155; text-align: center;
   }
   .maddeler thead th.m-bas-sol { text-align: left; }
-  .m-bas-ic { padding: 5px 7px; min-height: 21px; }
-  .m-bas-grup { padding: 5px 4px; min-height: 21px; }
+  .m-bas-ic { padding: 4px 7px; min-height: 18px; }
+  .m-bas-grup { padding: 4px 4px; min-height: 18px; }
 
   .maddeler tbody td { border-bottom: ${CIZGI}px solid #94a3b8; }
   table.izgara td.grup {
@@ -373,20 +409,24 @@ const css = `
 
   .m-no-k { border-right: 0; }
   .m-no {
-    padding: 5.5px 6px 0 0;
+    padding: 3px 6px 0 0;
     text-align: right;
-    font-size: 8.5px; font-weight: 700; line-height: 1.45; color: #94a3b8;
+    font-size: 8.5px; font-weight: 700; line-height: 1.2; color: #94a3b8;
     white-space: nowrap;
   }
   .m-metin-k { border-right: ${CIZGI}px solid #94a3b8; }
-  .m-metin { font-size: 10.5px; font-weight: 400; line-height: 1.45; color: #0f172a; }
-  /* notlu satır şartname alt sınırı: 32px (içerik 39px'e büyür, kırpılmaz) */
-  .maddeler tr.notlu .m-ic { min-height: 32px; }
+  .m-metin {
+    font-size: 10.5px; font-weight: 400; line-height: 1.18; color: #0f172a;
+    white-space: nowrap; overflow: visible; text-overflow: clip;
+  }
+  /* notlu satır: madde TEK satır, not kendi div'inde sarar → satır min 31px */
+  .maddeler tr.notlu .m-ic { min-height: 31px; }
   .m-not {
     display: block;
-    margin-top: 2px;
-    font-size: 9.5px; font-style: italic; font-weight: 400;
-    line-height: 1.45; color: #334155;
+    margin-top: 1.5px;
+    font-size: 9px; font-style: italic; font-weight: 400;
+    line-height: 1.25; color: #334155;
+    white-space: normal; overflow: visible; text-overflow: clip;
   }
   .m-sec { border-right: ${CIZGI}px solid #94a3b8; text-align: center; }
   .m-sec-sag { border-right: ${DIS_CIZGI}px solid #0f172a; }
@@ -397,70 +437,71 @@ const css = `
   .not-kutu td { border-bottom: ${DIS_CIZGI}px solid #0f172a; }
   table.izgara td.not-et-k { background: #f8fafc; }
   .not-et {
-    padding: 10px 4px 4px; min-height: 28px;
+    padding: 6px 4px 3px; min-height: 22px;
     text-align: center; font-size: 8px; font-weight: 700;
     letter-spacing: 0.04em; color: #334155; white-space: nowrap;
   }
   .not-metin {
-    padding: 4.5px 9px 5px; min-height: 28px;
-    font-size: 9.5px; font-weight: 400; line-height: 1.45; color: #0f172a;
+    padding: 3px 9px 3.5px; min-height: 22px;
+    font-size: 9.5px; font-weight: 400; line-height: 1.3; color: #0f172a;
     white-space: pre-wrap; word-break: normal;
   }
   .not-metin.bos { color: #94a3b8; }
 
   /* ───── İMZA BLOKLARI (iki eşit kutu) ───── */
-  .imzalar { width: 718px; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin-top: 8px; }
+  .imzalar { width: 718px; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin-top: 6px; }
   .imzalar > tbody > tr > td { padding: 0; vertical-align: top; }
   .imza-k { border: ${DIS_CIZGI}px solid #0f172a; background: #fff; }
   .imza-bas {
     background: #f1f5f9;
     border-bottom: ${CIZGI}px solid #94a3b8;
-    padding: 4.5px 8px;
+    padding: 3px 8px;
     text-align: center;
     font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
-    line-height: 1.45; color: #0f172a; white-space: nowrap;
+    line-height: 1.2; color: #0f172a; white-space: nowrap;
   }
   .imza-ic { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   .imza-ic td { padding: 0; vertical-align: top; }
   .imza-et-k { width: 78px; border-right: ${CIZGI}px solid #94a3b8; border-bottom: ${CIZGI}px solid #94a3b8; }
   .imza-deger-k { border-bottom: ${CIZGI}px solid #94a3b8; }
   .imza-et {
-    padding: 12.5px 6px 4px; min-height: 34px;
+    padding: 6px 6px 3px; min-height: 20px;
     font-size: 8px; font-weight: 700; letter-spacing: 0.04em;
-    line-height: 1.45; color: #475569; white-space: nowrap;
+    line-height: 1.2; color: #475569; white-space: nowrap;
   }
   .imza-deger {
-    padding: 9.5px 8px 9px; min-height: 34px;
-    font-size: 10.5px; font-weight: 700; line-height: 1.45; color: #0f172a;
+    padding: 3px 8px 2px; min-height: 20px;
+    font-size: 10.5px; font-weight: 700; line-height: 1.2; color: #0f172a;
+    white-space: nowrap;
   }
   .imza-imza-k { width: 78px; border-right: ${CIZGI}px solid #94a3b8; }
-  .imza-imza { padding: 3px 8px 4px; min-height: 34px; text-align: center; line-height: 0; }
-  .imza-img { display: block; max-height: 48px; max-width: 100%; margin: 0 auto; }
+  .imza-imza { padding: 2px 8px 3px; min-height: 30px; text-align: center; line-height: 0; }
+  .imza-img { display: block; max-height: 34px; max-width: 100%; margin: 0 auto; }
   .imza-bos {
-    display: block; width: 100%; height: 26px;
+    display: block; width: 100%; height: 20px;
     border-bottom: 1px dashed #94a3b8; margin-top: 3px;
   }
   .imza-yazi {
-    display: block; font-size: 10.5px; font-weight: 700; line-height: 1.45;
+    display: block; font-size: 10.5px; font-weight: 700; line-height: 1.2;
     color: #0f172a; text-align: left;
   }
 
-  /* ───── SARI İLETİŞİM KUTUSU (4 satır) + SÜRÜM DAMGASI (V6) ─────
+  /* ───── SARI İLETİŞİM KUTUSU (4 satır) + SÜRÜM DAMGASI (V7) ─────
      Damga kutunun İÇİNDE, sağ altta absolute; akışa girmez → yer kaplamaz,
-     alt çerçevenin 3px üstünde kalır, hiçbir raster/PDF'te kesilmez. */
+     alt çerçevenin 2px üstünde kalır, hiçbir raster/PDF'te kesilmez. */
   .iletisim {
     position: relative;
-    margin-top: 8px;
+    margin-top: 6px;
     background: #F5C518;
     border: ${DIS_CIZGI}px solid #0f172a;
-    padding: 5px 10px 8px;
+    padding: 2.5px 10px 3.5px;
     text-align: center;
-    font-size: 9px; font-weight: 700; line-height: 1.5;
+    font-size: 8.5px; font-weight: 700; line-height: 1.35;
     color: #0f172a;
   }
   .il-satir { display: block; }
   .surum {
-    position: absolute; right: 8px; bottom: 3px;
+    position: absolute; right: 8px; bottom: 2px;
     font-size: 6.5px; font-weight: 700; letter-spacing: 0.04em;
     color: #475569; line-height: 1.4; white-space: nowrap;
   }
@@ -468,7 +509,7 @@ const css = `
   @media print {
     @page { size: A4 portrait; margin: 38px; }
     body { background: #fff; }
-    .sayfa { width: 718px; }
+    .sayfa { width: 718px; min-width: 718px; }
     tr, td, th, .grup { page-break-inside: avoid; }
   }
 `;
@@ -610,7 +651,7 @@ function etiketGenisligi(etiket: string): number {
 }
 
 /**
- * Periyodik bakım formu — A4 dikey, profesyonel tipografi (V6).
+ * Periyodik bakım formu — A4 dikey, profesyonel tipografi (V7).
  * @param veri  bakim_form + bakim_form_madde kayıtları
  * @param site  logo için mutlak taban adres (verilmezse üretim adresi)
  */
@@ -687,7 +728,7 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
         })
         .join("");
 
-      return `<table class="izgara k-satir"><tbody><tr>${ic}</tr></tbody></table>`;
+      return `<table class="izgara k-satir"><tbody><tr class="satir">${ic}</tr></tbody></table>`;
     })
     .join("");
 
@@ -722,8 +763,8 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
               + grupEtiketi(g.ad, grupYuk)
               + `</td>`
             : "";
-        const ikonPad = notu ? 14 : 6;
-        return `<tr class="madde${notu ? " notlu" : ""}">`
+        const ikonPad = 3.6;
+        return `<tr class="satir madde${notu ? " notlu" : ""}">`
           + grupHucresi
           + `<td class="m-no-k"><div class="m-no">${i + 1}.</div></td>`
           + `<td class="m-metin-k"><div class="h m-ic">`
@@ -821,7 +862,7 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
     ${firmaEkHucreleri}
   </tr></tbody></table>` : ""}
 
-  <!-- KÜNYE (4 satır · div satır layout · V6) -->
+  <!-- KÜNYE (4 satır · tablo satır layout · V7) -->
   ${kunyeSatirlari}
 
   <!-- KONTROL MADDELERİ (grup rowspan + numara + SVG onay/ret) -->
@@ -862,7 +903,7 @@ export function bakimFormuHtml(veri: BakimFormuVeri = {}, site?: string): string
     </td>
   </tr></tbody></table>
 
-  <!-- SARI İLETİŞİM KUTUSU (4 satır) + kutunun İÇİNDE V6 sürüm damgası -->
+  <!-- SARI İLETİŞİM KUTUSU (4 satır) + kutunun İÇİNDE V7 sürüm damgası -->
   <div class="iletisim">
     ${ILETISIM.map((s) => `<span class="il-satir">${esc(s)}</span>`).join("")}
     <div class="surum">SÜRÜM: ${esc(SURUM)}</div>

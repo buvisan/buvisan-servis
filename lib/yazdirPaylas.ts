@@ -1,9 +1,12 @@
 // ----------------------------------------------------------------------------
-// BUVİSAN - PDF + YAZDIR 📄 (v5 — saf HTML girdi)
+// BUVİSAN - PDF + YAZDIR 📄 (V7 — sabit genişlik + nowrap raster)
 // Girdi: TAM HTML dokümanı (kendi <style>'ı var, Tailwind yok)
 // Çıktı: gerçek PDF indir; olmazsa yazdırma penceresi
-// V5: bakım formu künye + maddeleri TABLOSUZ satır layout'una geçti; burada
-//     raster sonrası ÖLÇÜLEN yükseklik > A4 ise oransal küçültme yapılır.
+// V7: yüksek kalite yolunda iframe 800×1200, html2canvas windowWidth=718
+//     (form gövdesi) ve windowHeight=ÖLÇÜLEN içerik. Böylece dar viewport'ta
+//     (mobil 300-360px) tablo 300px'e sıkışmıyor; raster her cihazda aynı.
+// V5: bakım formu künye + maddeleri satır layout'una geçti; burada raster
+//     sonrası ÖLÇÜLEN yükseklik > A4 ise oransal küçültme yapılır.
 // ----------------------------------------------------------------------------
 
 export type PdfSecenek = {
@@ -31,11 +34,21 @@ async function gorselleriBekle(kok: HTMLElement): Promise<void> {
   );
 }
 
+/** Yüksek kalite (bakım formu) sabitleri — V7 dar viewport collapse fix. */
+const FORM_W = 718;        // form gövdesi (≈190mm @96dpi)
+const FORM_IFRAME_W = 800; // 718 + 2×41px pay (dar viewport'ta bile tablo sığar)
+const FORM_IFRAME_H = 1200;
+
 /** Tam HTML'i gizli iframe'e yaz */
 function iframeKur(html: string, yuksekKalite = false): { iframe: HTMLIFrameElement; kok: HTMLElement } {
   const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;background:#fff;";
+  // ⭐ V7: yüksek kalite yolunda iframe AÇIKÇA geniş (800×1200) açılır.
+  //    html2canvas klonu windowWidth/windowHeight ile kurulur; dar bir
+  //    pencerede (ör. mobil 300-360px) tablo hücreleri alt satıra kayıyordu.
+  //    Sabit 800px iframe + form tarafındaki min-width:718px çift güvence.
+  iframe.style.cssText = yuksekKalite
+    ? `position:fixed;left:-10000px;top:0;width:${FORM_IFRAME_W}px;height:${FORM_IFRAME_H}px;border:0;background:#fff;`
+    : "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;background:#fff;";
   document.body.appendChild(iframe);
 
   const doc = iframe.contentDocument;
@@ -67,6 +80,12 @@ function iframeKur(html: string, yuksekKalite = false): { iframe: HTMLIFrameElem
       "html, body, .sayfa, table, thead, tbody, tr, td, th, div, span, p, b, strong, i, em, svg, svg text {"
       + " font-family: Arial, Helvetica, sans-serif !important; }";
     (doc.head || doc.documentElement).appendChild(stil);
+
+    // ⭐ V7: html2canvas clone penceresi dar olsa bile yerleşim 718px'te
+    //    kalsın (min-width çivisi; form CSS'ine ek olarak burada da zorlanır).
+    doc.documentElement.style.minWidth = `${FORM_W}px`;
+    doc.documentElement.style.width = `${FORM_W}px`;
+    doc.body.style.minWidth = `${FORM_W}px`;
   }
 
   const kok = (doc.querySelector(".sayfa") || doc.body) as HTMLElement;
@@ -108,11 +127,10 @@ export async function pdfIndir(
 
     // ⭐ RASTER ÖNCESİ vertical-align GÜVENCESİ (yüksek kalite):
     //    html2canvas tablo hücrelerinde `vertical-align`ı uygulamıyor (metni
-    //    hücre tepesine yapıştırıyor). V5'te künye + maddeler artık TABLO DEĞİL
-    //    (div satır + line-height ile dikey ortalama); kalan tek satırlık
-    //    bloklarda (üst/şerit/başlık/not/imza) içerik padding ile konumlanır.
-    //    Yine de iframe'de miras kalan bir değer kalmasın diye TÜM td/th'lere
-    //    `top` AÇIKÇA yazılır. Dönüşüm html2canvas'tan ÖNCE.
+    //    hücre tepesine yapıştırıyor). V7 tablo layout'unda hücre içeriği
+    //    padding ile konumlanır; yine de iframe'de miras kalan bir değer
+    //    kalmasın diye TÜM td/th'lere `top` AÇIKÇA yazılır.
+    //    Dönüşüm html2canvas'tan ÖNCE.
     if (yuksekKalite) {
       try {
         const idoc = iframe.contentDocument;
@@ -133,10 +151,11 @@ export async function pdfIndir(
 
     const html2canvas = (await import("html2canvas")).default;
     // ⭐ YÜKSEK KALİTE (bakım formu): scale 3 → ~300 dpi raster, PNG çıktı.
-    //    windowWidth/windowHeight iframe boyutuyla AYNI: html2canvas kopya
-    //    dokümanı aynı viewport'ta kurar (mm pt ölçü kayması yok), scroll 0.
-    const iframeGenislik = iframe.clientWidth || 794;
-    const iframeYukseklik = iframe.clientHeight || 1123;
+    //    V7: windowWidth SABİT 718 (form gövdesi), windowHeight ÖLÇÜLEN içerik.
+    //    Böylece html2canvas klonu hangi cihaz/viewport'ta olursa olsun aynı
+    //    718px yerleşimi kurar; tablo daralmaz, hücreler alt satıra kaymaz.
+    const olculenIcerikYuk = Math.ceil(kok.getBoundingClientRect().height || 0) + 2;
+    const rasterYuk = Math.max(FORM_IFRAME_H, olculenIcerikYuk);
     const kanvas = yuksekKalite
       ? await html2canvas(kok, {
           scale: 3,
@@ -144,8 +163,8 @@ export async function pdfIndir(
           useCORS: true,
           logging: false,
           imageTimeout: 0,
-          windowWidth: iframeGenislik,
-          windowHeight: iframeYukseklik,
+          windowWidth: FORM_W,
+          windowHeight: rasterYuk,
           scrollX: 0,
           scrollY: 0,
         })
@@ -331,6 +350,10 @@ export function yazdirPencereAc(html: string, secenek: PdfSecenek = {}): boolean
       'var s=Math.min(1,(g-20)/794); if(s<0.15)s=0.15;' +
       'var el=document.querySelector(".sayfa");' +
       'if(el){el.style.transformOrigin="top left";el.style.transform="scale("+s+")";' +
+      // V7: form CSS'i html/body'ye min-width:718px koyar; önizleme küçültmesi
+      // için bu çivi geçici olarak kaldırılır (yoksa mobilde yatay kaydırma).
+      'document.documentElement.style.minWidth="0";' +
+      'document.body.style.minWidth="0";' +
       'document.body.style.width=(794*s+20)+"px";document.body.style.margin="0 auto";' +
       'document.body.style.overflowX="hidden";}' +
       '}' +
